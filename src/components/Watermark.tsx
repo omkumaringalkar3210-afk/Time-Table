@@ -10,10 +10,13 @@ import {
   Animated,
   Linking,
   Alert,
+  Modal,
+  TouchableOpacity,
 } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassColors } from '@/theme/glass-theme';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@/theme/theme-context';
 
 const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/KGlte8ZxZ64JLy6yF2fmXN';
 
@@ -26,20 +29,19 @@ if (
 
 export function Watermark() {
   const insets = useSafeAreaInsets();
+  const { theme, isDark } = useTheme();
   const [expanded, setExpanded] = useState(false);
+  const [showModal, setShowModal] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePress = () => {
-    // Clear any existing timer
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
 
-    // Trigger smooth layout animation
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
-    // Subtle press bounce animation
     Animated.sequence([
       Animated.timing(scaleAnim, {
         toValue: 0.95,
@@ -55,12 +57,12 @@ export function Watermark() {
     ]).start();
 
     setExpanded(true);
+    setShowModal(true);
 
-    // Revert back to original size after 2 seconds
     timerRef.current = setTimeout(() => {
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setExpanded(false);
-    }, 2000);
+    }, 3000);
   };
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export function Watermark() {
     };
   }, []);
 
-  const handleWhatsAppPress = () => {
+  const handleJoinWhatsApp = () => {
     NetInfo.fetch().then((state) => {
       if (!state.isConnected) {
         Alert.alert(
@@ -81,133 +83,259 @@ export function Watermark() {
         );
         return;
       }
-      Alert.alert(
-        'Join Our Community',
-        'For upcoming updates and features, join our WhatsApp community!',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Join Now',
-            onPress: () => Linking.openURL(WHATSAPP_COMMUNITY_URL),
-          },
-        ],
-        { cancelable: true }
-      );
+      Linking.openURL(WHATSAPP_COMMUNITY_URL).catch(() => {
+        Alert.alert('Error', 'Could not open WhatsApp link.');
+      });
+      setShowModal(false);
     });
   };
 
-  const bottomOffset = Platform.OS === 'web' ? 16 : Math.max(16, insets.bottom + 10);
+  const bottomOffset = Platform.OS === 'web' ? 18 : Math.max(16, insets.bottom + 10);
 
   return (
-    <View
-      style={[
-        styles.floatingContainer,
-        { bottom: bottomOffset },
-        Platform.OS === 'web' && ({ position: 'fixed', bottom: '16px', right: '14px' } as any),
-      ]}
-      pointerEvents="box-none"
-    >
-      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-        <Pressable
-          onPress={handlePress}
-          hitSlop={6}
-          style={({ pressed }) => [
-            styles.badgePill,
-            expanded && styles.badgePillExpanded,
-            pressed && { opacity: 0.85 },
+    <>
+      <View
+        style={[
+          styles.floatingContainer,
+          { bottom: bottomOffset },
+          Platform.OS === 'web' && ({ position: 'fixed', bottom: '18px', right: '18px', pointerEvents: 'box-none' } as any),
+        ]}
+        pointerEvents={Platform.OS === 'web' ? undefined : 'box-none'}
+      >
+        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+          <Pressable
+            onPress={handlePress}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.badgePill,
+              {
+                backgroundColor: theme.watermarkBg,
+                borderColor: expanded ? theme.cyanBorderActive : theme.watermarkBorder,
+              },
+              expanded && styles.badgePillExpanded,
+              Platform.select({
+                web: {
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                  boxShadow: isDark
+                    ? expanded
+                      ? '0 0 24px rgba(44, 230, 250, 0.55), 0 6px 14px rgba(0, 0, 0, 0.55)'
+                      : '0 0 18px rgba(44, 230, 250, 0.25), 0 6px 14px rgba(0, 0, 0, 0.5)'
+                    : '0 8px 22px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
+                  cursor: 'pointer',
+                  transition: 'all 0.25s ease',
+                } as any,
+                default: {
+                  shadowColor: theme.cyan,
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: isDark ? 0.55 : 0.16,
+                  shadowRadius: 10,
+                  elevation: 8,
+                },
+              }),
+              pressed && { opacity: 0.85 },
+            ]}
+          >
+            <View
+              style={[
+                styles.glowDot,
+                { backgroundColor: theme.watermarkDot },
+                Platform.select({
+                  web: {
+                    boxShadow: `0 0 8px ${theme.watermarkDot}`,
+                  } as any,
+                }),
+              ]}
+            />
+            <Text style={[styles.badgeTextLabel, { color: theme.watermarkLabel }]}>
+              made by :
+            </Text>
+            <Text style={[styles.badgeAuthor, { color: theme.watermarkAuthor }]}>
+              {expanded ? 'omkumar ingalkar' : 'om'}
+            </Text>
+          </Pressable>
+        </Animated.View>
+      </View>
+
+      {/* WhatsApp Community & Creator Modal */}
+      <Modal
+        visible={showModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowModal(false)}
+      >
+        <View
+          style={[
+            styles.modalOverlay,
+            { backgroundColor: theme.bgModalOverlay },
+            Platform.select({
+              web: {
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
+              } as any,
+            }),
           ]}
         >
-          <View style={[styles.glowDot, expanded && styles.glowDotExpanded]} />
-          <Text style={styles.badgeText}>
-            made by :{' '}
-            <Pressable onPress={handleWhatsAppPress} hitSlop={8}>
-              <Text style={[styles.badgeAuthor, expanded && styles.badgeAuthorExpanded]}>
-                {expanded ? 'omkumar ingalkar' : 'om'}
-              </Text>
-            </Pressable>
-          </Text>
-        </Pressable>
-      </Animated.View>
-    </View>
+          <View
+            style={[
+              styles.modalContent,
+              {
+                backgroundColor: theme.bgModalCard,
+                borderColor: theme.cyanBorder,
+              },
+              Platform.select({
+                web: {
+                  boxShadow: isDark
+                    ? '0 0 32px rgba(44, 230, 250, 0.25), 0 14px 36px rgba(0, 0, 0, 0.7)'
+                    : '0 20px 50px rgba(15, 23, 42, 0.16)',
+                } as any,
+              }),
+            ]}
+          >
+            <View style={styles.creatorIconBox}>
+              <Ionicons name="logo-whatsapp" size={32} color="#25D366" />
+            </View>
+
+            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
+              Created by Omkumar Ingalkar
+            </Text>
+            <Text style={[styles.modalSubtitle, { color: theme.textSecondary }]}>
+              Join our official WhatsApp Community to get real-time timetable updates, feature announcements, and instant support!
+            </Text>
+
+            <TouchableOpacity
+              style={styles.joinBtn}
+              onPress={handleJoinWhatsApp}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />
+              <Text style={styles.joinBtnText}>Join WhatsApp Community</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              onPress={() => setShowModal(false)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.cancelBtnText, { color: theme.textMuted }]}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   floatingContainer: {
     position: 'absolute',
-    right: 14,
+    right: 16,
     zIndex: 999999,
     elevation: 999999,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(6, 12, 28, 0.94)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0, 229, 255, 0.45)',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    justifyContent: 'center',
+    borderWidth: 1.4,
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     gap: 6,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        boxShadow: '0 0 18px rgba(0, 229, 255, 0.4), 0 4px 10px rgba(0, 0, 0, 0.6)',
-        cursor: 'pointer',
-        transition: 'all 0.25s ease',
-      } as any,
-      default: {
-        shadowColor: GlassColors.cyan,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.6,
-        shadowRadius: 10,
-        elevation: 10,
-      },
-    }),
   },
   badgePillExpanded: {
-    borderColor: GlassColors.cyan,
-    backgroundColor: 'rgba(8, 18, 42, 0.98)',
-    paddingHorizontal: 14,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 24px rgba(0, 229, 255, 0.65), 0 4px 14px rgba(0, 0, 0, 0.7)',
-      } as any,
-    }),
+    paddingHorizontal: 15,
   },
   glowDot: {
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: GlassColors.cyan,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 8px #00E5FF',
-      } as any,
-    }),
   },
-  glowDotExpanded: {
-    backgroundColor: '#00F5FF',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 12px #00F5FF',
-      } as any,
-    }),
-  },
-  badgeText: {
+  badgeTextLabel: {
     fontSize: 12,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.85)',
-    letterSpacing: 0.5,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    lineHeight: 16,
   },
   badgeAuthor: {
-    color: GlassColors.cyan,
-    fontWeight: '900',
-    letterSpacing: 1,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    fontSize: 12,
+    lineHeight: 16,
   },
-  badgeAuthorExpanded: {
-    color: '#00F5FF',
-    letterSpacing: 0.8,
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1.4,
+  },
+  creatorIconBox: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(37, 211, 102, 0.14)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(37, 211, 102, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    textAlign: 'center',
+    marginBottom: 8,
+    letterSpacing: 0.4,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    fontWeight: '400',
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 22,
+  },
+  joinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    width: '100%',
+    backgroundColor: '#25D366',
+    paddingVertical: 14,
+    borderRadius: 16,
+    marginBottom: 10,
+    ...Platform.select({
+      web: {
+        boxShadow: '0 0 15px rgba(37, 211, 102, 0.35)',
+        cursor: 'pointer',
+      } as any,
+    }),
+  },
+  joinBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  cancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    ...Platform.select({
+      web: { cursor: 'pointer' } as any,
+    }),
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

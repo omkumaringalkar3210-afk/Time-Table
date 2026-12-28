@@ -10,7 +10,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { GlassColors, GlassShadows } from '@/theme/glass-theme';
+import { GlassShadows } from '@/theme/glass-theme';
+import { useTheme } from '@/theme/theme-context';
 
 interface GlassButtonProps {
   title: string;
@@ -31,12 +32,13 @@ export function GlassButton({
   iconName = 'arrow-forward',
   variant = 'primary',
 }: GlassButtonProps) {
+  const { theme, isDark } = useTheme();
   const scale = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
     Animated.spring(scale, {
-      toValue: 0.96,
-      useNativeDriver: true,
+      toValue: 0.97,
+      useNativeDriver: Platform.OS !== 'web',
       bounciness: 6,
     }).start();
   };
@@ -44,7 +46,7 @@ export function GlassButton({
   const handlePressOut = () => {
     Animated.spring(scale, {
       toValue: 1,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
       bounciness: 8,
     }).start();
   };
@@ -59,38 +61,83 @@ export function GlassButton({
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         disabled={disabled || loading}
-        style={[
+        style={({ pressed }) => [
           styles.button,
-          isPrimary && styles.primaryBtn,
-          !isPrimary && !isGhost && styles.secondaryBtn,
-          isGhost && styles.ghostBtn,
-          disabled && styles.disabledBtn,
+          isPrimary && {
+            backgroundColor: isDark ? theme.cyanDim : theme.bgPillAction,
+            borderWidth: 1.8,
+            borderColor: theme.cyanBorderActive,
+            ...Platform.select({
+              web: {
+                boxShadow: isDark
+                  ? '0 0 22px rgba(44, 230, 250, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+                  : '0 8px 22px rgba(22, 168, 184, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+                cursor: 'pointer',
+              } as any,
+              default: GlassShadows.neonButton,
+            }),
+          },
+          !isPrimary && !isGhost && {
+            backgroundColor: theme.bgGlass,
+            borderWidth: 1.4,
+            borderColor: theme.borderMuted,
+            ...Platform.select({
+              web: { cursor: 'pointer' } as any,
+            }),
+          },
+          isGhost && {
+            backgroundColor: 'transparent',
+            borderWidth: 1,
+            borderColor: 'transparent',
+            ...Platform.select({
+              web: { cursor: 'pointer' } as any,
+            }),
+          },
+          disabled && {
+            borderColor: theme.borderMuted,
+            backgroundColor: theme.bgGlassSubtle,
+            opacity: 0.55,
+          },
+          pressed && !disabled && { opacity: 0.86 },
         ]}
       >
         {loading ? (
-          <ActivityIndicator color={GlassColors.cyan} size="small" />
+          <ActivityIndicator color={theme.cyan} size="small" />
         ) : (
           <>
             <Text
               style={[
                 styles.btnText,
-                isPrimary && styles.primaryText,
-                isGhost && styles.ghostText,
-                disabled && styles.disabledText,
+                {
+                  color: disabled
+                    ? theme.textDim
+                    : isPrimary
+                    ? theme.cyan
+                    : isGhost
+                    ? theme.textMuted
+                    : theme.textPrimary,
+                },
+                isPrimary &&
+                  isDark &&
+                  Platform.select({
+                    web: {
+                      textShadow: '0 0 10px rgba(44, 230, 250, 0.6)',
+                    } as any,
+                  }),
               ]}
             >
               {title}
             </Text>
-            {iconName && (
+            {Boolean(iconName) && (
               <Ionicons
                 name={iconName}
                 size={18}
                 color={
                   disabled
-                    ? GlassColors.textDim
+                    ? theme.textDim
                     : isPrimary
-                    ? GlassColors.cyan
-                    : GlassColors.textSecondary
+                    ? theme.cyan
+                    : theme.textSecondary
                 }
                 style={styles.icon}
               />
@@ -104,60 +151,17 @@ export function GlassButton({
 
 const styles = StyleSheet.create({
   button: {
-    height: 54,
-    borderRadius: 27,
+    height: 52,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
-  },
-  primaryBtn: {
-    backgroundColor: GlassColors.cyanDim,
-    borderWidth: 2,
-    borderColor: GlassColors.cyan,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 24px rgba(0, 229, 255, 0.65), inset 0 0 10px rgba(0, 229, 255, 0.25)',
-        cursor: 'pointer',
-      } as any,
-      default: GlassShadows.neonButton,
-    }),
-  },
-  secondaryBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1.5,
-    borderColor: GlassColors.borderLight,
-  },
-  ghostBtn: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  disabledBtn: {
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    shadowOpacity: 0,
-    elevation: 0,
+    paddingHorizontal: 26,
   },
   btnText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
-    letterSpacing: 2,
-    color: GlassColors.textPrimary,
-  },
-  primaryText: {
-    color: GlassColors.cyan,
-    ...Platform.select({
-      web: {
-        textShadow: '0 0 10px rgba(0, 229, 255, 0.8)',
-      } as any,
-    }),
-  },
-  ghostText: {
-    color: GlassColors.textMuted,
-  },
-  disabledText: {
-    color: GlassColors.textDim,
+    letterSpacing: 1.5,
   },
   icon: {
     marginLeft: 8,

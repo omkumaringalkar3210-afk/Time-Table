@@ -10,7 +10,6 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { GlassColors } from '@/theme/glass-theme';
 import {
   TrackedSubject,
   AttendanceRecord,
@@ -20,6 +19,7 @@ import {
   markAttendance,
   saveAttendanceStore,
 } from '@/services/attendance-service';
+import { useTheme } from '@/theme/theme-context';
 
 interface AttendanceHistoryModalProps {
   visible: boolean;
@@ -34,20 +34,17 @@ export const AttendanceHistoryModal: React.FC<AttendanceHistoryModalProps> = ({
   onClose,
   onDataChanged,
 }) => {
+  const { theme } = useTheme();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(false);
 
   const loadRecords = async () => {
     if (!subject) return;
-    setLoading(true);
     try {
       const store = await getAttendanceStore();
       const recs = getSubjectRecords(store, subject.id);
       setRecords(recs);
     } catch (e) {
       console.warn('Failed to load subject records:', e);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -59,7 +56,10 @@ export const AttendanceHistoryModal: React.FC<AttendanceHistoryModalProps> = ({
 
   if (!subject) return null;
 
-  const handleUpdateStatus = async (record: AttendanceRecord, newStatus: AttendanceStatus) => {
+  const handleUpdateStatus = async (
+    record: AttendanceRecord,
+    newStatus: AttendanceStatus
+  ) => {
     try {
       await markAttendance({
         subjectId: record.subjectId,
@@ -94,145 +94,247 @@ export const AttendanceHistoryModal: React.FC<AttendanceHistoryModalProps> = ({
         await doDelete();
       }
     } else {
-      Alert.alert('Delete Record', 'Are you sure you want to delete this attendance log?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: doDelete },
-      ]);
-    }
-  };
-
-  const getStatusBadge = (status: AttendanceStatus) => {
-    switch (status) {
-      case 'present':
-        return { label: 'PRESENT', color: GlassColors.emerald, bg: GlassColors.emeraldDim };
-      case 'absent':
-        return { label: 'ABSENT', color: GlassColors.rose, bg: GlassColors.roseDim };
-      case 'cancelled':
-        return { label: 'CANCELLED', color: GlassColors.amber, bg: GlassColors.amberDim };
-      default:
-        return { label: 'UNMARKED', color: GlassColors.textMuted, bg: 'rgba(255,255,255,0.06)' };
+      Alert.alert(
+        'Delete Record',
+        'Are you sure you want to delete this attendance log?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: doDelete },
+        ]
+      );
     }
   };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.modalCard}>
-          {/* Header */}
+      <View
+        style={[
+          styles.overlay,
+          { backgroundColor: theme.bgModalOverlay },
+          Platform.select({
+            web: {
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+            } as any,
+          }),
+        ]}
+      >
+        <View
+          style={[
+            styles.modalCard,
+            {
+              backgroundColor: theme.bgModalCard,
+              borderColor: theme.cyanBorder,
+            },
+            Platform.select({
+              web: { boxShadow: theme.shadowLiveCard } as any,
+            }),
+          ]}
+        >
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <Ionicons name="time" size={20} color={GlassColors.cyanBright} />
+              <Ionicons name="time" size={20} color={theme.cyan} />
               <View>
-                <Text style={styles.title}>Attendance History</Text>
-                <Text style={styles.subTitle} numberOfLines={1}>
+                <Text style={[styles.title, { color: theme.textPrimary }]}>
+                  Attendance History
+                </Text>
+                <Text
+                  style={[styles.subTitle, { color: theme.textSecondary }]}
+                  numberOfLines={1}
+                >
                   {subject.subjectName} ({subject.classType.toUpperCase()})
                 </Text>
               </View>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={GlassColors.textSecondary} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[
+                styles.closeBtn,
+                Platform.select({ web: { cursor: 'pointer' } as any }),
+              ]}
+            >
+              <Ionicons name="close" size={22} color={theme.textSecondary} />
             </TouchableOpacity>
           </View>
 
-          {/* Historical imported note */}
           {subject.previousConducted > 0 && (
-            <View style={styles.historyNotice}>
-              <Ionicons name="information-circle" size={16} color={GlassColors.cyanBright} />
-              <Text style={styles.historyNoticeText}>
-                Historical import: {subject.previousAttended} attended / {subject.previousConducted} conducted
+            <View
+              style={[
+                styles.historyNotice,
+                {
+                  backgroundColor: theme.cyanDim,
+                  borderColor: theme.cyanBorder,
+                },
+              ]}
+            >
+              <Ionicons name="information-circle" size={16} color={theme.cyan} />
+              <Text style={[styles.historyNoticeText, { color: theme.cyan }]}>
+                Historical import: {subject.previousAttended} attended /{' '}
+                {subject.previousConducted} conducted
               </Text>
             </View>
           )}
 
-          {/* Records List */}
-          <ScrollView style={styles.scrollList} contentContainerStyle={styles.scrollContent}>
+          <ScrollView
+            style={styles.scrollList}
+            contentContainerStyle={styles.scrollContent}
+          >
             {records.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <Ionicons name="calendar-outline" size={38} color={GlassColors.textMuted} />
-                <Text style={styles.emptyTitle}>No individual logs yet</Text>
-                <Text style={styles.emptySubtitle}>
+                <Ionicons
+                  name="calendar-outline"
+                  size={38}
+                  color={theme.textMuted}
+                />
+                <Text style={[styles.emptyTitle, { color: theme.textSecondary }]}>
+                  No individual logs yet
+                </Text>
+                <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
                   Attendance marked from the daily tracker will appear here.
                 </Text>
               </View>
             ) : (
-              records.map((record) => {
-                const badge = getStatusBadge(record.status);
-                return (
-                  <View key={record.id} style={styles.recordItem}>
-                    <View style={styles.recordLeft}>
-                      <Text style={styles.recordDate}>{record.date}</Text>
-                      <Text style={styles.recordSlot}>⏰ {record.slotTime}</Text>
-                    </View>
-
-                    {/* Status switcher */}
-                    <View style={styles.statusButtons}>
-                      <TouchableOpacity
-                        style={[
-                          styles.statusToggleBtn,
-                          record.status === 'present' && { backgroundColor: GlassColors.emerald, borderColor: GlassColors.emerald },
-                        ]}
-                        onPress={() => handleUpdateStatus(record, 'present')}
-                      >
-                        <Text
-                          style={[
-                            styles.statusToggleText,
-                            record.status === 'present' && { color: '#060A17', fontWeight: '800' },
-                          ]}
-                        >
-                          P
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[
-                          styles.statusToggleBtn,
-                          record.status === 'absent' && { backgroundColor: GlassColors.rose, borderColor: GlassColors.rose },
-                        ]}
-                        onPress={() => handleUpdateStatus(record, 'absent')}
-                      >
-                        <Text
-                          style={[
-                            styles.statusToggleText,
-                            record.status === 'absent' && { color: '#FFFFFF', fontWeight: '800' },
-                          ]}
-                        >
-                          A
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[
-                          styles.statusToggleBtn,
-                          record.status === 'cancelled' && { backgroundColor: GlassColors.amber, borderColor: GlassColors.amber },
-                        ]}
-                        onPress={() => handleUpdateStatus(record, 'cancelled')}
-                      >
-                        <Text
-                          style={[
-                            styles.statusToggleText,
-                            record.status === 'cancelled' && { color: '#060A17', fontWeight: '800' },
-                          ]}
-                        >
-                          C
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => handleDeleteRecord(record.id)}
-                      >
-                        <Ionicons name="trash-outline" size={16} color={GlassColors.rose} />
-                      </TouchableOpacity>
-                    </View>
+              records.map((record) => (
+                <View
+                  key={record.id}
+                  style={[
+                    styles.recordItem,
+                    {
+                      backgroundColor: theme.bgGlass,
+                      borderColor: theme.borderMuted,
+                    },
+                  ]}
+                >
+                  <View style={styles.recordLeft}>
+                    <Text
+                      style={[styles.recordDate, { color: theme.textPrimary }]}
+                    >
+                      {record.date}
+                    </Text>
+                    <Text
+                      style={[styles.recordSlot, { color: theme.textMuted }]}
+                    >
+                      {record.slotTime}
+                    </Text>
                   </View>
-                );
-              })
+
+                  <View style={styles.statusButtons}>
+                    <TouchableOpacity
+                      style={[
+                        styles.statusToggleBtn,
+                        {
+                          borderColor: theme.borderMuted,
+                          backgroundColor: theme.bgCard,
+                        },
+                        record.status === 'present' && {
+                          backgroundColor: theme.emerald,
+                          borderColor: theme.emerald,
+                        },
+                        Platform.select({ web: { cursor: 'pointer' } as any }),
+                      ]}
+                      onPress={() => handleUpdateStatus(record, 'present')}
+                    >
+                      <Text
+                        style={[
+                          styles.statusToggleText,
+                          { color: theme.textSecondary },
+                          record.status === 'present' && {
+                            color: theme.textOnAccent,
+                            fontWeight: '800',
+                          },
+                        ]}
+                      >
+                        P
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.statusToggleBtn,
+                        {
+                          borderColor: theme.borderMuted,
+                          backgroundColor: theme.bgCard,
+                        },
+                        record.status === 'absent' && {
+                          backgroundColor: theme.rose,
+                          borderColor: theme.rose,
+                        },
+                        Platform.select({ web: { cursor: 'pointer' } as any }),
+                      ]}
+                      onPress={() => handleUpdateStatus(record, 'absent')}
+                    >
+                      <Text
+                        style={[
+                          styles.statusToggleText,
+                          { color: theme.textSecondary },
+                          record.status === 'absent' && {
+                            color: '#FFFFFF',
+                            fontWeight: '800',
+                          },
+                        ]}
+                      >
+                        A
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.statusToggleBtn,
+                        {
+                          borderColor: theme.borderMuted,
+                          backgroundColor: theme.bgCard,
+                        },
+                        record.status === 'cancelled' && {
+                          backgroundColor: theme.amber,
+                          borderColor: theme.amber,
+                        },
+                        Platform.select({ web: { cursor: 'pointer' } as any }),
+                      ]}
+                      onPress={() => handleUpdateStatus(record, 'cancelled')}
+                    >
+                      <Text
+                        style={[
+                          styles.statusToggleText,
+                          { color: theme.textSecondary },
+                          record.status === 'cancelled' && {
+                            color: theme.textOnAccent,
+                            fontWeight: '800',
+                          },
+                        ]}
+                      >
+                        C
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.deleteBtn,
+                        Platform.select({ web: { cursor: 'pointer' } as any }),
+                      ]}
+                      onPress={() => handleDeleteRecord(record.id)}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={theme.rose} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))
             )}
           </ScrollView>
 
-          {/* Close button */}
-          <TouchableOpacity style={styles.doneBtn} onPress={onClose}>
-            <Text style={styles.doneBtnText}>Close History</Text>
+          <TouchableOpacity
+            style={[
+              styles.doneBtn,
+              {
+                backgroundColor: theme.bgGlass,
+                borderColor: theme.borderMuted,
+              },
+              Platform.select({ web: { cursor: 'pointer' } as any }),
+            ]}
+            onPress={onClose}
+          >
+            <Text style={[styles.doneBtnText, { color: theme.textPrimary }]}>
+              Close History
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -243,25 +345,17 @@ export const AttendanceHistoryModal: React.FC<AttendanceHistoryModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
   },
   modalCard: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 460,
     maxHeight: '80%',
-    backgroundColor: '#0B132B',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 229, 255, 0.3)',
+    borderRadius: 22,
+    borderWidth: 1.4,
     padding: 18,
-    shadowColor: '#00E5FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    elevation: 10,
   },
   header: {
     flexDirection: 'row',
@@ -278,11 +372,9 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
   },
   subTitle: {
     fontSize: 12,
-    color: GlassColors.textSecondary,
     maxWidth: 240,
   },
   closeBtn: {
@@ -292,17 +384,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(0, 229, 255, 0.08)',
-    borderColor: 'rgba(0, 229, 255, 0.2)',
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginBottom: 10,
   },
   historyNoticeText: {
     fontSize: 11,
-    color: GlassColors.cyanBright,
     fontWeight: '600',
     flex: 1,
   },
@@ -321,21 +410,17 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: GlassColors.textSecondary,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: GlassColors.textMuted,
     textAlign: 'center',
   },
   recordItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 8,
     paddingHorizontal: 12,
     marginBottom: 6,
@@ -346,11 +431,9 @@ const styles = StyleSheet.create({
   recordDate: {
     fontSize: 13,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
   },
   recordSlot: {
     fontSize: 11,
-    color: GlassColors.textMuted,
     marginTop: 2,
   },
   statusButtons: {
@@ -361,34 +444,28 @@ const styles = StyleSheet.create({
   statusToggleBtn: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   statusToggleText: {
     fontSize: 12,
     fontWeight: '700',
-    color: GlassColors.textSecondary,
   },
   deleteBtn: {
     padding: 6,
     marginLeft: 4,
   },
   doneBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: GlassColors.borderLight,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 999,
     alignItems: 'center',
     marginTop: 10,
   },
   doneBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
   },
 });

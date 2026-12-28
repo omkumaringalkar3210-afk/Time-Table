@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, Text, StyleSheet, Platform, Pressable } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, Platform, Pressable, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { TimetableEntry } from '@/data/timetable-data';
-import { GlassColors, GlassShadows } from '@/theme/glass-theme';
+import { GlassShadows } from '@/theme/glass-theme';
+import { useTheme } from '@/theme/theme-context';
 
 interface TimetableSlotCardProps {
   slot: TimetableEntry;
@@ -17,336 +18,423 @@ export function TimetableSlotCard({
   isEdited = false,
   onEdit,
 }: TimetableSlotCardProps) {
+  const { theme, isDark } = useTheme();
   const isOngoing = status === 'ongoing';
   const isEnded = status === 'ended';
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (!isOngoing) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 0.35,
+          duration: 900,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 900,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isOngoing]);
 
   const getTypeMeta = () => {
     switch (slot.type) {
       case 'lab':
-        return { label: 'LAB', color: GlassColors.emerald, bg: GlassColors.emeraldDim, icon: 'flask-outline' };
+        return {
+          label: 'LAB',
+          color: theme.emerald,
+          bg: theme.emeraldDim,
+        };
       case 'tutorial':
-        return { label: 'TUTORIAL', color: GlassColors.amber, bg: GlassColors.amberDim, icon: 'pencil-outline' };
+        return {
+          label: 'TUTORIAL',
+          color: theme.amber,
+          bg: theme.amberDim,
+        };
       case 'doubt':
-        return { label: 'DOUBT SESSION', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.12)', icon: 'help-circle-outline' };
+        return {
+          label: 'DOUBT SESSION',
+          color: theme.purple,
+          bg: theme.purpleDim,
+        };
       default:
-        return { label: 'LECTURE', color: GlassColors.cyan, bg: GlassColors.cyanDim, icon: 'book-outline' };
+        return {
+          label: 'LECTURE',
+          color: theme.textSecondary,
+          bg: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(148, 163, 184, 0.12)',
+        };
     }
   };
 
   const typeMeta = getTypeMeta();
   const isDoubt = slot.type === 'doubt';
-  const activeColor = isDoubt ? '#c084fc' : GlassColors.cyan;
+  const liveColor = isDoubt ? theme.purple : theme.liveAccent;
 
   return (
     <View
       style={[
         styles.card,
-        isDoubt && styles.cardDoubt,
-        isEdited && styles.cardEdited,
-        isOngoing && (isDoubt ? styles.cardDoubtOngoing : styles.cardOngoing),
+        {
+          backgroundColor: isOngoing ? theme.bgLiveCard : theme.bgCard,
+          borderColor: isOngoing
+            ? isDoubt
+              ? theme.purple
+              : theme.cyanBorderActive
+            : isEdited
+              ? 'rgba(251, 191, 36, 0.45)'
+              : theme.borderLight,
+        },
+        isDoubt &&
+        !isOngoing && {
+          borderColor: isDark ? 'rgba(192, 132, 252, 0.28)' : 'rgba(147, 51, 234, 0.25)',
+        },
+        isEdited && !isOngoing && styles.cardEdited,
         isEnded && styles.cardEnded,
+        Platform.select({
+          web: {
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+            boxShadow: isOngoing ? theme.shadowLiveCard : theme.shadowCard,
+            transition: 'transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease',
+          } as any,
+          default: isOngoing ? GlassShadows.cyanGlow : GlassShadows.cardSoft,
+        }),
       ]}
     >
-      {/* Top row: Time + Badges + Edit Button */}
+      {/* Subtle luminous sheen on ongoing card */}
+      {isOngoing && (
+        <View
+          pointerEvents={Platform.OS === 'web' ? undefined : 'none'}
+          style={[
+            styles.liveAmbientSheen,
+            Platform.OS === 'web' && ({ pointerEvents: 'none' } as any),
+            {
+              backgroundColor: isDoubt
+                ? 'rgba(168, 85, 247, 0.08)'
+                : isDark
+                  ? 'rgba(44, 230, 250, 0.06)'
+                  : 'rgba(54, 198, 204, 0.08)',
+            },
+          ]}
+        />
+      )}
+
+      {/* Top row: Time + Live Now pill (inline) | Type badge + Edit icon */}
       <View style={styles.topRow}>
-        <View style={styles.timeWrap}>
-          <Ionicons
-            name="time-outline"
-            size={14}
-            color={isOngoing ? activeColor : GlassColors.textSecondary}
-          />
-          <Text style={[styles.timeText, isOngoing && { color: activeColor, fontWeight: '800' }]}>
+        <View style={styles.timeAndLiveWrap}>
+          <Text
+            style={[
+              styles.timeText,
+              {
+                color: isOngoing ? theme.textPrimary : theme.textSecondary,
+              },
+            ]}
+          >
             {slot.startTime} — {slot.endTime}
           </Text>
+
+          {isOngoing && (
+            <View
+              style={[
+                styles.liveBadge,
+                {
+                  backgroundColor: isDoubt ? theme.purpleDim : theme.liveBadgeBg,
+                  borderColor: isDoubt ? theme.purple : theme.liveBadgeBorder,
+                },
+                Platform.select({
+                  web: {
+                    boxShadow: isDark
+                      ? `0 0 14px ${liveColor}38`
+                      : `0 2px 10px ${liveColor}22`,
+                  } as any,
+                }),
+              ]}
+            >
+              <Animated.View
+                style={[
+                  styles.livePulseDot,
+                  { backgroundColor: liveColor, opacity: pulseAnim },
+                ]}
+              />
+              <Text style={[styles.liveBadgeText, { color: liveColor }]}>LIVE NOW</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.badgeRow}>
-          {isOngoing && (
-            <View style={[styles.liveBadge, { backgroundColor: `${activeColor}28`, borderColor: activeColor }]}>
-              <View style={[styles.livePulseDot, { backgroundColor: activeColor }]} />
-              <Text style={[styles.liveBadgeText, { color: activeColor }]}>LIVE NOW</Text>
-            </View>
-          )}
-
           {isEdited && (
-            <View style={styles.editedBadge}>
-              <Ionicons name="pencil" size={9} color="#FBBF24" style={{ marginRight: 3 }} />
-              <Text style={styles.editedBadgeText}>EDITED</Text>
+            <View
+              style={[
+                styles.editedBadge,
+                {
+                  backgroundColor: theme.amberDim,
+                  borderColor: isDark ? 'rgba(251, 191, 36, 0.5)' : 'rgba(217, 119, 6, 0.45)',
+                },
+              ]}
+            >
+              <Ionicons name="pencil" size={9} color={theme.amber} />
+              <Text style={[styles.editedBadgeText, { color: theme.amber }]}>EDITED</Text>
             </View>
           )}
 
-          <View style={[styles.typeBadge, { backgroundColor: typeMeta.bg, borderColor: `${typeMeta.color}50` }]}>
-            <Ionicons name={typeMeta.icon as any} size={11} color={typeMeta.color} style={{ marginRight: 4 }} />
-            <Text style={[styles.typeBadgeText, { color: typeMeta.color }]}>{typeMeta.label}</Text>
+          <View
+            style={[
+              styles.typeBadge,
+              {
+                backgroundColor: typeMeta.bg,
+                borderColor:
+                  slot.type === 'lecture'
+                    ? isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(148, 163, 184, 0.3)'
+                    : `${typeMeta.color}55`,
+              },
+            ]}
+          >
+            <Text style={[styles.typeBadgeText, { color: typeMeta.color }]}>
+              {typeMeta.label}
+            </Text>
           </View>
 
           {onEdit && (
             <Pressable
               onPress={onEdit}
               hitSlop={8}
-              style={({ pressed }) => [styles.editBtn, pressed && { opacity: 0.65 }]}
+              accessibilityLabel={`Edit ${slot.subject}`}
+              style={({ pressed }) => [
+                styles.editIconBtn,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(255, 255, 255, 0.05)'
+                    : 'rgba(148, 163, 184, 0.12)',
+                  borderColor: isDark
+                    ? 'rgba(255, 255, 255, 0.12)'
+                    : 'rgba(148, 163, 184, 0.28)',
+                },
+                Platform.select({
+                  web: { cursor: 'pointer' } as any,
+                }),
+                pressed && { opacity: 0.65 },
+              ]}
             >
-              <Ionicons name="create-outline" size={12} color={GlassColors.cyan} />
-              <Text style={styles.editBtnText}>EDIT</Text>
+              <Ionicons name="create-outline" size={13} color={theme.cyan} />
             </Pressable>
           )}
         </View>
       </View>
 
       {/* Subject Title */}
-      <Text style={[
-        styles.subjectTitle,
-        isEnded && styles.subjectEnded,
-        slot.type === 'doubt' && styles.subjectDoubt,
-      ]} numberOfLines={2}>
+      <Text
+        style={[
+          styles.subjectTitle,
+          { color: theme.textPrimary },
+          isOngoing && { color: liveColor },
+          isEnded && { color: theme.textMuted },
+          isDoubt && !isOngoing && { color: theme.purple },
+        ]}
+        numberOfLines={2}
+      >
         {slot.subject}
       </Text>
 
       {/* Original subject shown for doubt sessions */}
       {slot.type === 'doubt' && slot.originalSubject ? (
-        <Text style={styles.originalSubjectText} numberOfLines={1}>
+        <Text style={[styles.originalSubjectText, { color: theme.purple }]} numberOfLines={1}>
           Substitutes: {slot.originalSubject}
         </Text>
       ) : null}
 
       {slot.subjectCode ? (
-        <Text style={styles.subjectCode}>{slot.subjectCode}</Text>
+        <Text style={[styles.subjectCode, { color: theme.cyan }]}>{slot.subjectCode}</Text>
       ) : null}
 
-      {/* Meta Row: Room + Teacher */}
-      <View style={styles.metaRow}>
-        {slot.room && slot.room !== '-' && (
-          <View style={styles.metaChip}>
-            <Ionicons
-              name="location-outline"
-              size={13}
-              color={isOngoing ? GlassColors.cyan : GlassColors.textMuted}
-            />
-            <Text style={[styles.metaText, isOngoing && { color: GlassColors.cyan }]}>
-              Room: {slot.room}
-            </Text>
-          </View>
-        )}
+      {/* Clean inline Meta Row: Room + Teacher (matching reference image) */}
+      {(Boolean(slot.room && slot.room.trim() && slot.room !== '-') ||
+        Boolean(slot.teacher && slot.teacher.trim() && slot.teacher !== '-')) && (
+          <View style={styles.metaRow}>
+            {Boolean(slot.room && slot.room.trim() && slot.room !== '-') && (
+              <View style={styles.metaItem}>
+                <Ionicons
+                  name="location"
+                  size={13}
+                  color={isOngoing ? liveColor : theme.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.metaText,
+                    { color: isOngoing ? theme.textSecondary : theme.textMuted },
+                  ]}
+                >
+                  Room: {slot.room}
+                </Text>
+              </View>
+            )}
 
-        {slot.teacher && slot.teacher !== '-' && (
-          <View style={styles.metaChip}>
-            <Ionicons
-              name="person-outline"
-              size={13}
-              color={isOngoing ? GlassColors.cyan : GlassColors.textMuted}
-            />
-            <Text style={[styles.metaText, isOngoing && { color: GlassColors.cyan }]} numberOfLines={1}>
-              {slot.teacher}
-            </Text>
+            {Boolean(slot.teacher && slot.teacher.trim() && slot.teacher !== '-') && (
+              <View style={[styles.metaItem, { flex: 1, minWidth: 140 }]}>
+                <Ionicons
+                  name="people"
+                  size={13}
+                  color={isOngoing ? liveColor : theme.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.metaText,
+                    { color: isOngoing ? theme.textSecondary : theme.textMuted, flexShrink: 1 },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {slot.teacher}
+                </Text>
+              </View>
+            )}
           </View>
         )}
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: GlassColors.bgCard,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 18,
-    marginBottom: 14,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-      } as any,
-      default: GlassShadows.cardSoft,
-    }),
+    borderRadius: 20,
+    borderWidth: 1.4,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    marginBottom: 13,
+    position: 'relative',
+    overflow: 'hidden',
   },
-  cardDoubt: {
-    borderColor: 'rgba(192, 132, 252, 0.25)',
-    backgroundColor: 'rgba(192, 132, 252, 0.04)',
+  liveAmbientSheen: {
+    position: 'absolute',
+    top: -30,
+    right: -30,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
   },
   cardEdited: {
-    borderColor: 'rgba(251, 191, 36, 0.35)',
     borderLeftWidth: 3.5,
-    borderLeftColor: '#FBBF24',
-  },
-  cardDoubtOngoing: {
-    borderColor: '#c084fc',
-    backgroundColor: 'rgba(192, 132, 252, 0.1)',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 28px rgba(192, 132, 252, 0.35), inset 0 0 14px rgba(192, 132, 252, 0.08)',
-      } as any,
-      default: {
-        shadowColor: '#c084fc',
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.45,
-        shadowRadius: 12,
-        elevation: 8,
-      },
-    }),
-  },
-  cardOngoing: {
-    borderColor: GlassColors.cyan,
-    backgroundColor: 'rgba(0, 229, 255, 0.08)',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 28px rgba(0, 229, 255, 0.38), inset 0 0 14px rgba(0, 229, 255, 0.1)',
-      } as any,
-      default: GlassShadows.cyanGlow,
-    }),
   },
   cardEnded: {
-    opacity: 0.55,
-    backgroundColor: 'rgba(7, 12, 26, 0.5)',
+    opacity: 0.62,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 8,
   },
-  timeWrap: {
+  timeAndLiveWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    flexWrap: 'wrap',
+    gap: 8,
+    flex: 1,
   },
   timeText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: GlassColors.textSecondary,
-    letterSpacing: 0.5,
-  },
-  timeOngoing: {
-    color: GlassColors.cyan,
-    fontWeight: '800',
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 229, 255, 0.18)',
-    borderColor: GlassColors.cyan,
-    borderWidth: 1,
-    paddingHorizontal: 8,
+    borderWidth: 1.2,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   livePulseDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: GlassColors.cyan,
     marginRight: 5,
   },
   liveBadgeText: {
     fontSize: 10,
-    fontWeight: '900',
-    color: GlassColors.cyan,
-    letterSpacing: 1,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
   typeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
   },
   typeBadgeText: {
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   editedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(251, 191, 36, 0.15)',
-    borderColor: 'rgba(251, 191, 36, 0.6)',
+    gap: 3,
     borderWidth: 1,
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   editedBadgeText: {
     fontSize: 9.5,
-    fontWeight: '900',
-    color: '#FBBF24',
-    letterSpacing: 0.8,
-  },
-  editBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 229, 255, 0.1)',
-    borderColor: 'rgba(0, 229, 255, 0.4)',
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 8,
-    gap: 3,
-  },
-  editBtnText: {
-    fontSize: 10,
     fontWeight: '800',
-    color: GlassColors.cyan,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
+  },
+  editIconBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   subjectTitle: {
-    fontSize: 17,
+    fontSize: 21,
     fontWeight: '800',
-    color: GlassColors.textPrimary,
-    lineHeight: 23,
-    letterSpacing: 0.3,
+    lineHeight: 27,
+    letterSpacing: 0.2,
     marginBottom: 4,
   },
-  subjectEnded: {
-    color: GlassColors.textMuted,
-  },
-  subjectDoubt: {
-    color: '#c084fc',
-  },
   originalSubjectText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: 'rgba(192, 132, 252, 0.6)',
-    letterSpacing: 0.4,
-    marginBottom: 8,
+    letterSpacing: 0.3,
+    marginBottom: 6,
     fontStyle: 'italic',
+    opacity: 0.8,
   },
   subjectCode: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(0, 229, 255, 0.75)',
-    letterSpacing: 1,
-    marginBottom: 12,
+    letterSpacing: 0.8,
+    marginBottom: 6,
   },
   metaRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    alignItems: 'center',
+    gap: 14,
     marginTop: 6,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.05)',
   },
-  metaChip: {
+  metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    maxWidth: '85%',
   },
   metaText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: GlassColors.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '500',
   },
 });

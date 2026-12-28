@@ -9,7 +9,8 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { GlassColors, GlassShadows } from '@/theme/glass-theme';
+import { GlassShadows } from '@/theme/glass-theme';
+import { useTheme } from '@/theme/theme-context';
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -34,6 +35,7 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const { theme } = useTheme();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
 
@@ -63,9 +65,9 @@ export function ConfirmModal({
   if (!visible) return null;
 
   const isDanger = confirmVariant === 'danger';
-  const iconColor = isDanger ? '#FF5252' : GlassColors.cyan;
-  const confirmBtnBg = isDanger ? 'rgba(255, 82, 82, 0.22)' : 'rgba(0, 229, 255, 0.2)';
-  const confirmBorder = isDanger ? '#FF5252' : GlassColors.cyan;
+  const iconColor = isDanger ? theme.rose : theme.cyan;
+  const confirmBtnBg = isDanger ? theme.roseDim : theme.cyanDim;
+  const confirmBorder = isDanger ? theme.rose : theme.cyan;
 
   return (
     <Modal
@@ -75,7 +77,12 @@ export function ConfirmModal({
       onRequestClose={onCancel}
     >
       <View style={styles.backdrop}>
-        <Animated.View style={[styles.backdropBg, { opacity: fadeAnim }]}>
+        <Animated.View
+          style={[
+            styles.backdropBg,
+            { backgroundColor: theme.bgModalOverlay, opacity: fadeAnim },
+          ]}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         </Animated.View>
 
@@ -83,27 +90,54 @@ export function ConfirmModal({
           style={[
             styles.dialogCard,
             {
+              backgroundColor: theme.bgModalCard,
+              borderColor: theme.cyanBorder,
               opacity: fadeAnim,
               transform: [{ scale: scaleAnim }],
             },
+            Platform.select({
+              web: {
+                boxShadow: theme.shadowLiveCard,
+              } as any,
+              default: GlassShadows.cardSoft,
+            }),
           ]}
         >
-          {/* Top Icon Badge */}
-          <View style={[styles.iconWrap, { borderColor: `${iconColor}55`, backgroundColor: `${iconColor}15` }]}>
+          <View
+            style={[
+              styles.iconWrap,
+              {
+                borderColor: `${iconColor}55`,
+                backgroundColor: `${iconColor}18`,
+              },
+            ]}
+          >
             <Ionicons name={iconName} size={28} color={iconColor} />
           </View>
 
-          {/* Title & Message */}
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+          <Text style={[styles.title, { color: theme.textPrimary }]}>
+            {title}
+          </Text>
+          <Text style={[styles.message, { color: theme.textSecondary }]}>
+            {message}
+          </Text>
 
-          {/* Action Buttons */}
           <View style={styles.buttonRow}>
             <Pressable
               onPress={onCancel}
-              style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.75 }]}
+              style={({ pressed }) => [
+                styles.cancelBtn,
+                {
+                  backgroundColor: theme.bgGlass,
+                  borderColor: theme.borderMuted,
+                },
+                Platform.select({ web: { cursor: 'pointer' } as any }),
+                pressed && { opacity: 0.75 },
+              ]}
             >
-              <Text style={styles.cancelText}>{cancelLabel}</Text>
+              <Text style={[styles.cancelText, { color: theme.textSecondary }]}>
+                {cancelLabel}
+              </Text>
             </Pressable>
 
             <Pressable
@@ -111,6 +145,7 @@ export function ConfirmModal({
               style={({ pressed }) => [
                 styles.confirmBtn,
                 { backgroundColor: confirmBtnBg, borderColor: confirmBorder },
+                Platform.select({ web: { cursor: 'pointer' } as any }),
                 pressed && { opacity: 0.8 },
               ]}
             >
@@ -138,24 +173,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(3, 7, 18, 0.82)',
   },
   dialogCard: {
     width: '100%',
-    maxWidth: 380,
-    backgroundColor: '#0A1226',
+    maxWidth: 390,
     borderRadius: 24,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
     paddingHorizontal: 22,
     paddingVertical: 24,
     alignItems: 'center',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.7), 0 0 30px rgba(0, 229, 255, 0.15)',
-      } as any,
-      default: GlassShadows.cardSoft,
-    }),
   },
   iconWrap: {
     width: 58,
@@ -169,14 +195,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: GlassColors.textPrimary,
     textAlign: 'center',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     marginBottom: 8,
   },
   message: {
     fontSize: 13.5,
-    color: GlassColors.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 24,
@@ -189,23 +213,20 @@ const styles = StyleSheet.create({
   cancelBtn: {
     flex: 1,
     paddingVertical: 13,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   cancelText: {
     fontSize: 14,
     fontWeight: '700',
-    color: GlassColors.textSecondary,
     letterSpacing: 0.4,
   },
   confirmBtn: {
     flex: 1.3,
     paddingVertical: 13,
-    borderRadius: 14,
+    borderRadius: 999,
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
@@ -213,6 +234,6 @@ const styles = StyleSheet.create({
   confirmText: {
     fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
 });

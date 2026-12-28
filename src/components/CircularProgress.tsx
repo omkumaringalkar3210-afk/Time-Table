@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
-import { GlassColors } from '@/theme/glass-theme';
+import { useTheme } from '@/theme/theme-context';
 
 interface CircularProgressProps {
   percentage: number; // -1 for N/A, otherwise 0 - 100
@@ -16,28 +16,33 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
   percentage,
   size = 90,
   strokeWidth = 7,
-  color = GlassColors.cyan,
+  color,
   target,
   label,
   sublabel,
 }) => {
+  const { theme, isDark } = useTheme();
+  const baseColor = color ?? theme.cyan;
   const isNA = percentage < 0;
   const clamped = Math.max(0, Math.min(100, isNA ? 0 : percentage));
   const isMeetingTarget = target !== undefined ? clamped >= target : true;
   const activeColor = isNA
-    ? GlassColors.textMuted
+    ? theme.textMuted
     : isMeetingTarget
-    ? color
-    : GlassColors.rose;
+      ? baseColor
+      : theme.rose;
 
   const innerSize = size - strokeWidth * 2;
+  const trackColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(148, 163, 184, 0.2)';
 
-  // Web-specific conic gradient for smooth ring fill
-  const webRingStyle = Platform.OS === 'web' ? {
-    background: isNA
-      ? 'rgba(255, 255, 255, 0.08)'
-      : `conic-gradient(${activeColor} 0deg ${clamped * 3.6}deg, rgba(255, 255, 255, 0.08) ${clamped * 3.6}deg 360deg)`,
-  } as any : {};
+  const webRingStyle =
+    Platform.OS === 'web'
+      ? ({
+        background: isNA
+          ? trackColor
+          : `conic-gradient(${activeColor} 0deg ${clamped * 3.6}deg, ${trackColor} ${clamped * 3.6}deg 360deg)`,
+      } as any)
+      : {};
 
   return (
     <View style={[styles.container, { width: size, alignItems: 'center' }]}>
@@ -48,14 +53,18 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: 'rgba(255, 255, 255, 0.06)',
-            borderColor: Platform.OS !== 'web' ? (isNA ? 'rgba(255,255,255,0.1)' : activeColor) : 'transparent',
+            backgroundColor: trackColor,
+            borderColor:
+              Platform.OS !== 'web'
+                ? isNA
+                  ? theme.borderMuted
+                  : activeColor
+                : 'transparent',
             borderWidth: Platform.OS !== 'web' ? 2 : 0,
           },
           webRingStyle,
         ]}
       >
-        {/* Inner cutout to form ring */}
         <View
           style={[
             styles.innerCircle,
@@ -63,7 +72,8 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
               width: innerSize,
               height: innerSize,
               borderRadius: innerSize / 2,
-              backgroundColor: GlassColors.bgDark,
+              backgroundColor: theme.bgCardSolid,
+              borderColor: theme.borderMuted,
             },
           ]}
         >
@@ -71,15 +81,23 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
             {isNA ? 'N/A' : `${Math.round(clamped)}%`}
           </Text>
           {target !== undefined && (
-            <Text style={styles.targetBadge}>
+            <Text style={[styles.targetBadge, { color: theme.textMuted }]}>
               🎯 {target}%
             </Text>
           )}
         </View>
       </View>
 
-      {label && <Text style={styles.label} numberOfLines={1}>{label}</Text>}
-      {sublabel && <Text style={styles.sublabel} numberOfLines={1}>{sublabel}</Text>}
+      {Boolean(label) && (
+        <Text style={[styles.label, { color: theme.textPrimary }]} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
+      {Boolean(sublabel) && (
+        <Text style={[styles.sublabel, { color: theme.textMuted }]} numberOfLines={1}>
+          {sublabel}
+        </Text>
+      )}
     </View>
   );
 };
@@ -99,7 +117,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 2,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
   },
   percentText: {
     fontSize: 16,
@@ -108,20 +125,17 @@ const styles = StyleSheet.create({
   },
   targetBadge: {
     fontSize: 9,
-    color: GlassColors.textMuted,
     fontWeight: '600',
     marginTop: 1,
   },
   label: {
     fontSize: 12,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
     marginTop: 6,
     textAlign: 'center',
   },
   sublabel: {
     fontSize: 10,
-    color: GlassColors.textMuted,
     marginTop: 1,
     textAlign: 'center',
   },

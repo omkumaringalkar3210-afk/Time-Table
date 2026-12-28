@@ -7,12 +7,14 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BackgroundOrbs } from '@/components/BackgroundOrbs';
 import { GlassCard } from '@/components/GlassCard';
-import { GlassColors } from '@/theme/glass-theme';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { getCurrentUser, UserAccount } from '@/storage/preferences-storage';
 import { TimetableService } from '@/services/timetable-service';
 import { TimetableEntry } from '@/data/timetable-data';
@@ -24,6 +26,7 @@ import {
   buildRecordId,
   markAttendance,
 } from '@/services/attendance-service';
+import { useTheme } from '@/theme/theme-context';
 
 interface ScheduledSlotItem {
   slot: TimetableEntry;
@@ -34,9 +37,13 @@ interface ScheduledSlotItem {
 
 export default function MarkAttendanceScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
+
   const [loading, setLoading] = useState(true);
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
-  const [store, setStore] = useState<AttendanceStore | null>(null);
+  const [, setCurrentUser] = useState<UserAccount | null>(null);
+  const [, setStore] = useState<AttendanceStore | null>(null);
   const [slots, setSlots] = useState<ScheduledSlotItem[]>([]);
   const [todayIso, setTodayIso] = useState('');
   const [todayFormatted, setTodayFormatted] = useState('');
@@ -47,12 +54,32 @@ export default function MarkAttendanceScreen() {
       const iso = now.toISOString().split('T')[0];
       setTodayIso(iso);
 
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const monthNames = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
+      const dayNames = [
+        'Sunday',
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
       ];
-      setTodayFormatted(`${dayNames[now.getDay()]}, ${monthNames[now.getMonth()]} ${now.getDate()}`);
+      const monthNames = [
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December',
+      ];
+      setTodayFormatted(
+        `${dayNames[now.getDay()]}, ${monthNames[now.getMonth()]} ${now.getDate()}`
+      );
 
       const user = await getCurrentUser();
       setCurrentUser(user);
@@ -62,7 +89,6 @@ export default function MarkAttendanceScreen() {
 
       const dayNum = now.getDay();
       if (dayNum === 0) {
-        // Sunday
         setSlots([]);
         setLoading(false);
         return;
@@ -82,18 +108,24 @@ export default function MarkAttendanceScreen() {
         for (const slot of rawSlots) {
           if (slot.type === 'break') continue;
 
-          const subjectName = slot.type === 'doubt' && slot.originalSubject
-            ? slot.originalSubject
-            : slot.subject;
+          const subjectName =
+            slot.type === 'doubt' && slot.originalSubject
+              ? slot.originalSubject
+              : slot.subject;
           if (subjectName === 'Doubt Solving Session') continue;
 
-          const classType: 'lecture' | 'lab' = slot.type === 'lab' ? 'lab' : 'lecture';
+          const classType: 'lecture' | 'lab' =
+            slot.type === 'lab' ? 'lab' : 'lecture';
           const subjectId = makeSubjectId(subjectName, classType);
-          const isTracked = attStore.subjects.some((s) => s.id === subjectId && s.isTracked);
+          const isTracked = attStore.subjects.some(
+            (s) => s.id === subjectId && s.isTracked
+          );
 
           const recordId = buildRecordId(subjectId, iso, slot.startTime);
           const existingRecord = attStore.records.find((r) => r.id === recordId);
-          const status: AttendanceStatus = existingRecord ? existingRecord.status : 'not_marked';
+          const status: AttendanceStatus = existingRecord
+            ? existingRecord.status
+            : 'not_marked';
 
           items.push({
             slot,
@@ -116,10 +148,13 @@ export default function MarkAttendanceScreen() {
     loadSchedule();
   }, [loadSchedule]);
 
-  const handleSetStatus = async (item: ScheduledSlotItem, newStatus: AttendanceStatus) => {
-    const finalStatus: AttendanceStatus = item.status === newStatus ? 'not_marked' : newStatus;
+  const handleSetStatus = async (
+    item: ScheduledSlotItem,
+    newStatus: AttendanceStatus
+  ) => {
+    const finalStatus: AttendanceStatus =
+      item.status === newStatus ? 'not_marked' : newStatus;
 
-    // Optimistic UI update
     setSlots((prev) =>
       prev.map((s) =>
         s.slot.startTime === item.slot.startTime && s.subjectId === item.subjectId
@@ -142,200 +177,375 @@ export default function MarkAttendanceScreen() {
   const totalCount = slots.length;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[
+        styles.safeArea,
+        { backgroundColor: Platform.OS === 'web' ? 'transparent' : theme.bgBase },
+      ]}
+    >
       <BackgroundOrbs />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="arrow-back" size={22} color={GlassColors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Mark Attendance</Text>
-          <Text style={styles.headerSubtitle}>{todayFormatted}</Text>
+      {/* Centered Header */}
+      <View
+        style={[
+          styles.headerOuter,
+          {
+            borderBottomColor: theme.borderMuted,
+            backgroundColor: isDark
+              ? 'rgba(7, 16, 25, 0.72)'
+              : 'rgba(255, 255, 255, 0.68)',
+          },
+          Platform.select({
+            web: {
+              backdropFilter: 'blur(20px)',
+              WebkitBackdropFilter: 'blur(20px)',
+            } as any,
+          }),
+        ]}
+      >
+        <View style={styles.headerInner}>
+          <TouchableOpacity
+            style={[
+              styles.backBtn,
+              { backgroundColor: theme.bgPill, borderColor: theme.borderMuted },
+              Platform.select({ web: { cursor: 'pointer' } as any }),
+            ]}
+            onPress={() => router.back()}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="arrow-back" size={20} color={theme.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.headerCenter}>
+            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
+              Mark Attendance
+            </Text>
+            <Text style={[styles.headerSubtitle, { color: theme.cyan }]}>
+              {todayFormatted}
+            </Text>
+          </View>
+          <ThemeToggle compact />
         </View>
-        <View style={{ width: 36 }} />
       </View>
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={GlassColors.cyan} />
-          <Text style={styles.loadingText}>Loading today's schedule...</Text>
+          <ActivityIndicator size="large" color={theme.cyan} />
+          <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+            Loading today's schedule...
+          </Text>
         </View>
       ) : (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-          {/* Progress Tracker Card */}
-          <GlassCard style={styles.progressCard}>
-            <View style={styles.progressHeader}>
-              <View>
-                <Text style={styles.progressLabel}>TODAY'S PROGRESS</Text>
-                <Text style={styles.progressTitle}>
-                  {markedCount} of {totalCount} classes marked
-                </Text>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isDesktop && styles.scrollContentDesktop,
+          ]}
+        >
+          <View style={styles.centeredWrapper}>
+            <GlassCard borderCyan style={styles.progressCard}>
+              <View style={styles.progressHeader}>
+                <View>
+                  <Text style={[styles.progressLabel, { color: theme.cyan }]}>
+                    TODAY'S PROGRESS
+                  </Text>
+                  <Text
+                    style={[styles.progressTitle, { color: theme.textPrimary }]}
+                  >
+                    {markedCount} of {totalCount} classes marked
+                  </Text>
+                </View>
+                <View
+                  style={[styles.progressPill, { backgroundColor: theme.cyanDim }]}
+                >
+                  <Text style={[styles.progressPillText, { color: theme.cyan }]}>
+                    {totalCount > 0
+                      ? `${Math.round((markedCount / totalCount) * 100)}%`
+                      : '0%'}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.progressPill}>
-                <Text style={styles.progressPillText}>
-                  {totalCount > 0 ? `${Math.round((markedCount / totalCount) * 100)}%` : '0%'}
-                </Text>
-              </View>
-            </View>
 
-            <View style={styles.progressBarTrack}>
               <View
                 style={[
-                  styles.progressBarFill,
+                  styles.progressBarTrack,
                   {
-                    width: totalCount > 0 ? `${(markedCount / totalCount) * 100}%` : '0%',
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(148, 163, 184, 0.2)',
                   },
                 ]}
-              />
-            </View>
-          </GlassCard>
-
-          {/* Sunday / No classes state */}
-          {slots.length === 0 ? (
-            <GlassCard style={styles.emptyCard}>
-              <Ionicons name="sunny-outline" size={44} color={GlassColors.amber} />
-              <Text style={styles.emptyTitle}>No classes scheduled today</Text>
-              <Text style={styles.emptySubtitle}>
-                Enjoy your holiday! Past attendance can still be edited in the Dashboard.
-              </Text>
-            </GlassCard>
-          ) : (
-            slots.map((item, index) => {
-              const isLab = item.slot.type === 'lab';
-              const subjectName = item.slot.type === 'doubt' && item.slot.originalSubject
-                ? item.slot.originalSubject
-                : item.slot.subject;
-
-              return (
-                <GlassCard
-                  key={`${item.slot.startTime}_${index}`}
+              >
+                <View
                   style={[
-                    styles.slotCard,
-                    item.status === 'present' && styles.slotCardPresent,
-                    item.status === 'absent' && styles.slotCardAbsent,
-                    item.status === 'cancelled' && styles.slotCardCancelled,
+                    styles.progressBarFill,
+                    {
+                      width:
+                        totalCount > 0
+                          ? `${(markedCount / totalCount) * 100}%`
+                          : '0%',
+                      backgroundColor: theme.cyan,
+                    },
                   ]}
-                >
-                  {/* Slot Header */}
-                  <View style={styles.slotHeader}>
-                    <View style={styles.slotTimeBadge}>
-                      <Ionicons name="time-outline" size={12} color={GlassColors.cyanBright} />
-                      <Text style={styles.slotTimeText}>{item.slot.time}</Text>
-                    </View>
+                />
+              </View>
+            </GlassCard>
 
-                    <View style={[styles.typeBadge, { borderColor: isLab ? GlassColors.purple : GlassColors.cyan }]}>
-                      <Text style={[styles.typeBadgeText, { color: isLab ? GlassColors.purple : GlassColors.cyan }]}>
-                        {isLab ? 'LAB / PRACTICAL' : 'LECTURE'}
-                      </Text>
-                    </View>
-                  </View>
+            {slots.length === 0 ? (
+              <GlassCard style={styles.emptyCard}>
+                <Ionicons name="sunny-outline" size={44} color={theme.amber} />
+                <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
+                  No classes scheduled today
+                </Text>
+                <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
+                  Enjoy your holiday! Past attendance can still be edited in the Dashboard.
+                </Text>
+              </GlassCard>
+            ) : (
+              <View style={isDesktop ? styles.slotsGridDesktop : undefined}>
+                {slots.map((item, index) => {
+                  const isLab = item.slot.type === 'lab';
+                  const subjectName =
+                    item.slot.type === 'doubt' && item.slot.originalSubject
+                      ? item.slot.originalSubject
+                      : item.slot.subject;
 
-                  {/* Subject Title */}
-                  <Text style={styles.subjectTitle} numberOfLines={2}>
-                    {subjectName}
-                  </Text>
+                  return (
+                    <GlassCard
+                      key={`${item.slot.startTime}_${index}`}
+                      style={[
+                        styles.slotCard,
+                        isDesktop && styles.slotCardDesktop,
+                        item.status === 'present' && {
+                          borderColor: theme.emerald,
+                          backgroundColor: theme.emeraldDim,
+                        },
+                        item.status === 'absent' && {
+                          borderColor: theme.rose,
+                          backgroundColor: theme.roseDim,
+                        },
+                        item.status === 'cancelled' && {
+                          borderColor: theme.amber,
+                          backgroundColor: theme.amberDim,
+                        },
+                      ]}
+                    >
+                      <View style={styles.slotHeader}>
+                        <View style={styles.slotTimeBadge}>
+                          <Ionicons
+                            name="time-outline"
+                            size={12}
+                            color={theme.cyan}
+                          />
+                          <Text
+                            style={[styles.slotTimeText, { color: theme.cyan }]}
+                          >
+                            {item.slot.time}
+                          </Text>
+                        </View>
 
-                  {/* Room & Teacher */}
-                  <View style={styles.metaRow}>
-                    {item.slot.room && item.slot.room !== '-' && (
-                      <View style={styles.metaChip}>
-                        <Ionicons name="location-outline" size={12} color={GlassColors.textMuted} />
-                        <Text style={styles.metaChipText}>{item.slot.room}</Text>
+                        <View
+                          style={[
+                            styles.typeBadge,
+                            {
+                              borderColor: isLab ? theme.purple : theme.cyan,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.typeBadgeText,
+                              { color: isLab ? theme.purple : theme.cyan },
+                            ]}
+                          >
+                            {isLab ? 'LAB / PRACTICAL' : 'LECTURE'}
+                          </Text>
+                        </View>
                       </View>
-                    )}
-                    {item.slot.teacher && item.slot.teacher !== '-' && (
-                      <View style={styles.metaChip}>
-                        <Ionicons name="person-outline" size={12} color={GlassColors.textMuted} />
-                        <Text style={styles.metaChipText} numberOfLines={1}>
-                          {item.slot.teacher}
-                        </Text>
+
+                      <Text
+                        style={[
+                          styles.subjectTitle,
+                          { color: theme.textPrimary },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {subjectName}
+                      </Text>
+
+                      <View style={styles.metaRow}>
+                        {Boolean(item.slot.room && item.slot.room.trim() && item.slot.room !== '-') && (
+                          <View
+                            style={[
+                              styles.metaChip,
+                              { backgroundColor: theme.bgGlass },
+                            ]}
+                          >
+                            <Ionicons
+                              name="location-outline"
+                              size={12}
+                              color={theme.textMuted}
+                            />
+                            <Text
+                              style={[
+                                styles.metaChipText,
+                                { color: theme.textSecondary },
+                              ]}
+                            >
+                              {item.slot.room}
+                            </Text>
+                          </View>
+                        )}
+                        {Boolean(item.slot.teacher && item.slot.teacher.trim() && item.slot.teacher !== '-') && (
+                          <View
+                            style={[
+                              styles.metaChip,
+                              { backgroundColor: theme.bgGlass },
+                            ]}
+                          >
+                            <Ionicons
+                              name="person-outline"
+                              size={12}
+                              color={theme.textMuted}
+                            />
+                            <Text
+                              style={[
+                                styles.metaChipText,
+                                { color: theme.textSecondary },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.slot.teacher}
+                            </Text>
+                          </View>
+                        )}
                       </View>
-                    )}
-                  </View>
 
-                  {/* Attendance Marking Buttons */}
-                  <View style={styles.btnRow}>
-                    <TouchableOpacity
-                      style={[
-                        styles.statusBtn,
-                        item.status === 'present' && styles.presentBtnActive,
-                      ]}
-                      onPress={() => handleSetStatus(item, 'present')}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={18}
-                        color={item.status === 'present' ? '#060A17' : GlassColors.emerald}
-                      />
-                      <Text
-                        style={[
-                          styles.statusBtnText,
-                          { color: item.status === 'present' ? '#060A17' : GlassColors.emerald },
-                        ]}
-                      >
-                        Present
-                      </Text>
-                    </TouchableOpacity>
+                      <View style={styles.btnRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.statusBtn,
+                            {
+                              borderColor: theme.borderMuted,
+                              backgroundColor: theme.bgGlass,
+                            },
+                            Platform.select({ web: { cursor: 'pointer' } as any }),
+                            item.status === 'present' && {
+                              backgroundColor: theme.emerald,
+                              borderColor: theme.emerald,
+                            },
+                          ]}
+                          onPress={() => handleSetStatus(item, 'present')}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={17}
+                            color={
+                              item.status === 'present'
+                                ? theme.textOnAccent
+                                : theme.emerald
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.statusBtnText,
+                              {
+                                color:
+                                  item.status === 'present'
+                                    ? theme.textOnAccent
+                                    : theme.emerald,
+                              },
+                            ]}
+                          >
+                            Present
+                          </Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={[
-                        styles.statusBtn,
-                        item.status === 'absent' && styles.absentBtnActive,
-                      ]}
-                      onPress={() => handleSetStatus(item, 'absent')}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons
-                        name="close-circle"
-                        size={18}
-                        color={item.status === 'absent' ? '#FFFFFF' : GlassColors.rose}
-                      />
-                      <Text
-                        style={[
-                          styles.statusBtnText,
-                          { color: item.status === 'absent' ? '#FFFFFF' : GlassColors.rose },
-                        ]}
-                      >
-                        Absent
-                      </Text>
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.statusBtn,
+                            {
+                              borderColor: theme.borderMuted,
+                              backgroundColor: theme.bgGlass,
+                            },
+                            Platform.select({ web: { cursor: 'pointer' } as any }),
+                            item.status === 'absent' && {
+                              backgroundColor: theme.rose,
+                              borderColor: theme.rose,
+                            },
+                          ]}
+                          onPress={() => handleSetStatus(item, 'absent')}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name="close-circle"
+                            size={17}
+                            color={
+                              item.status === 'absent' ? '#FFFFFF' : theme.rose
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.statusBtnText,
+                              {
+                                color:
+                                  item.status === 'absent'
+                                    ? '#FFFFFF'
+                                    : theme.rose,
+                              },
+                            ]}
+                          >
+                            Absent
+                          </Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={[
-                        styles.statusBtn,
-                        item.status === 'cancelled' && styles.cancelledBtnActive,
-                      ]}
-                      onPress={() => handleSetStatus(item, 'cancelled')}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons
-                        name="remove-circle-outline"
-                        size={18}
-                        color={item.status === 'cancelled' ? '#060A17' : GlassColors.amber}
-                      />
-                      <Text
-                        style={[
-                          styles.statusBtnText,
-                          { color: item.status === 'cancelled' ? '#060A17' : GlassColors.amber },
-                        ]}
-                      >
-                        Cancelled
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </GlassCard>
-              );
-            })
-          )}
-
-          <View style={{ height: 40 }} />
+                        <TouchableOpacity
+                          style={[
+                            styles.statusBtn,
+                            {
+                              borderColor: theme.borderMuted,
+                              backgroundColor: theme.bgGlass,
+                            },
+                            Platform.select({ web: { cursor: 'pointer' } as any }),
+                            item.status === 'cancelled' && {
+                              backgroundColor: theme.amber,
+                              borderColor: theme.amber,
+                            },
+                          ]}
+                          onPress={() => handleSetStatus(item, 'cancelled')}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name="remove-circle-outline"
+                            size={17}
+                            color={
+                              item.status === 'cancelled'
+                                ? theme.textOnAccent
+                                : theme.amber
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.statusBtnText,
+                              {
+                                color:
+                                  item.status === 'cancelled'
+                                    ? theme.textOnAccent
+                                    : theme.amber,
+                              },
+                            ]}
+                          >
+                            Cancelled
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </GlassCard>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </ScrollView>
       )}
     </SafeAreaView>
@@ -345,24 +555,29 @@ export default function MarkAttendanceScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: GlassColors.bgDark,
+    width: '100%',
   },
-  header: {
+  headerOuter: {
+    width: '100%',
+    borderBottomWidth: 1,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 920,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: GlassColors.borderMuted,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
+    borderWidth: 1.2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
   headerCenter: {
     alignItems: 'center',
@@ -370,11 +585,9 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: GlassColors.textPrimary,
   },
   headerSubtitle: {
     fontSize: 11,
-    color: GlassColors.cyanBright,
     fontWeight: '600',
     marginTop: 1,
   },
@@ -385,21 +598,30 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: GlassColors.textSecondary,
     fontSize: 14,
   },
   scroll: {
     flex: 1,
+    width: '100%',
   },
   scrollContent: {
     padding: 16,
+    paddingBottom: 80,
+    alignItems: 'center',
+    width: '100%',
+  },
+  scrollContentDesktop: {
+    paddingHorizontal: 28,
+    paddingTop: 24,
+  },
+  centeredWrapper: {
+    width: '100%',
+    maxWidth: 920,
   },
   progressCard: {
-    padding: 14,
-    borderRadius: 14,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 229, 255, 0.25)',
+    padding: 16,
+    borderRadius: 18,
+    marginBottom: 18,
   },
   progressHeader: {
     flexDirection: 'row',
@@ -408,74 +630,61 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   progressLabel: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
-    color: GlassColors.cyan,
     letterSpacing: 0.8,
   },
   progressTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
     marginTop: 2,
   },
   progressPill: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0, 229, 255, 0.15)',
+    borderRadius: 999,
   },
   progressPillText: {
     fontSize: 12,
     fontWeight: '800',
-    color: GlassColors.cyanBright,
   },
   progressBarTrack: {
-    height: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 3,
+    height: 7,
+    borderRadius: 4,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: GlassColors.cyan,
-    borderRadius: 3,
+    borderRadius: 4,
   },
   emptyCard: {
     padding: 32,
-    borderRadius: 16,
+    borderRadius: 18,
     alignItems: 'center',
     gap: 10,
   },
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: GlassColors.textMuted,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
+  },
+  slotsGridDesktop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
   },
   slotCard: {
-    padding: 14,
-    borderRadius: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: GlassColors.borderLight,
+    padding: 15,
+    borderRadius: 18,
+    marginBottom: 12,
   },
-  slotCardPresent: {
-    borderColor: 'rgba(16, 185, 129, 0.4)',
-    backgroundColor: 'rgba(16, 185, 129, 0.05)',
-  },
-  slotCardAbsent: {
-    borderColor: 'rgba(244, 63, 94, 0.4)',
-    backgroundColor: 'rgba(244, 63, 94, 0.05)',
-  },
-  slotCardCancelled: {
-    borderColor: 'rgba(245, 158, 11, 0.4)',
-    backgroundColor: 'rgba(245, 158, 11, 0.05)',
+  slotCardDesktop: {
+    width: '49%',
+    marginBottom: 0,
   },
   slotHeader: {
     flexDirection: 'row',
@@ -491,12 +700,11 @@ const styles = StyleSheet.create({
   slotTimeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: GlassColors.cyanBright,
   },
   typeBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
   },
   typeBadgeText: {
@@ -506,13 +714,13 @@ const styles = StyleSheet.create({
   },
   subjectTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: GlassColors.textPrimary,
+    fontWeight: '800',
     lineHeight: 21,
     marginBottom: 8,
   },
   metaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: 12,
   },
@@ -520,14 +728,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: 8,
   },
   metaChipText: {
     fontSize: 11,
-    color: GlassColors.textSecondary,
     fontWeight: '600',
   },
   btnRow: {
@@ -539,27 +745,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-  },
-  presentBtnActive: {
-    backgroundColor: GlassColors.emerald,
-    borderColor: GlassColors.emerald,
-  },
-  absentBtnActive: {
-    backgroundColor: GlassColors.rose,
-    borderColor: GlassColors.rose,
-  },
-  cancelledBtnActive: {
-    backgroundColor: GlassColors.amber,
-    borderColor: GlassColors.amber,
   },
   statusBtnText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
   },
 });

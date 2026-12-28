@@ -9,6 +9,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +17,7 @@ import { BackgroundOrbs } from '@/components/BackgroundOrbs';
 import { GlassCard } from '@/components/GlassCard';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassInput } from '@/components/GlassInput';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import {
   TimetableService,
   BranchOption,
@@ -26,24 +28,47 @@ import {
   registerUser,
   loginUser,
   getCurrentUser,
+  updateCurrentUser,
   UserAccount,
 } from '@/storage/preferences-storage';
-import { GlassColors } from '@/theme/glass-theme';
+import { useTheme } from '@/theme/theme-context';
 import { syncWidgets } from '@/widgets/widget-sync';
+
+const OTHER_BRANCH_OPTION: BranchOption = {
+  id: 'OTHER',
+  code: 'OTHER',
+  name: 'Other',
+  emoji: '✏️',
+  color: '#00E5FF',
+};
+
+const OTHER_DIVISION_OPTION: DivisionOption = {
+  id: 'OTHER',
+  code: 'OTHER',
+  name: 'Other',
+  batchesCount: 0,
+};
+
+const OTHER_SUBDIVISION_OPTION: SubdivisionOption = {
+  id: 'OTHER',
+  code: 'OTHER',
+  name: 'Other',
+};
 
 export default function SetupAndAuthScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
 
-  // Mode: 'signin' | 'register'
   const [mode, setMode] = useState<'signin' | 'register'>('register');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
 
-  // Form states
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
-  // Setup options for Register
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [divisions, setDivisions] = useState<DivisionOption[]>([]);
   const [subdivisions, setSubdivisions] = useState<SubdivisionOption[]>([]);
@@ -52,20 +77,35 @@ export default function SetupAndAuthScreen() {
   const [selectedDivision, setSelectedDivision] = useState<DivisionOption | null>(null);
   const [selectedSubdivision, setSelectedSubdivision] = useState<SubdivisionOption | null>(null);
 
-  // Initialize options
+  const [customBranchName, setCustomBranchName] = useState('');
+  const [customDivisionName, setCustomDivisionName] = useState('');
+  const [customSubdivisionName, setCustomSubdivisionName] = useState('');
+
   useEffect(() => {
-    const list = TimetableService.getBranches();
+    const list = [...TimetableService.getBranches(), OTHER_BRANCH_OPTION];
     setBranches(list);
 
     (async () => {
       const active = await getCurrentUser();
+      setActiveUser(active);
       if (active) {
         setUsername(active.username || '');
-        const matchedBranch = list.find((b) => b.id === active.branchId || b.code === active.branchCode);
+        const matchedBranch = list.find(
+          (b) => b.id === active.branchId || b.code === active.branchCode
+        );
         if (matchedBranch) {
           setSelectedBranch(matchedBranch);
+        } else if (active.branchId?.startsWith('CUSTOM_') || active.branchId === 'OTHER') {
+          setSelectedBranch(OTHER_BRANCH_OPTION);
+          setCustomBranchName(active.branchLabel || '');
         } else if (list.length > 0) {
           setSelectedBranch(list[0]);
+        }
+        if (active.divisionId?.startsWith('CUSTOM_') || active.divisionId === 'OTHER') {
+          setCustomDivisionName(active.divisionLabel || '');
+        }
+        if (active.subdivisionId?.startsWith('CUSTOM_') || active.subdivisionId === 'OTHER') {
+          setCustomSubdivisionName(active.subdivisionLabel || '');
         }
       } else if (list.length > 0) {
         const defaultBranch = list.find((b) => b.code === 'IT') || list[0];
@@ -74,31 +114,78 @@ export default function SetupAndAuthScreen() {
     })();
   }, []);
 
-  // Update divisions when branch changes
   useEffect(() => {
     if (selectedBranch) {
-      const divList = TimetableService.getDivisionsForBranch(selectedBranch.id);
-      setDivisions(divList);
-      if (divList.length > 0) {
-        setSelectedDivision(divList[0]);
+      if (selectedBranch.id === 'OTHER') {
+        setDivisions([OTHER_DIVISION_OPTION]);
+        setSelectedDivision(OTHER_DIVISION_OPTION);
       } else {
-        setSelectedDivision(null);
+        const divList = [
+          ...TimetableService.getDivisionsForBranch(selectedBranch.id),
+          OTHER_DIVISION_OPTION,
+        ];
+        setDivisions(divList);
+        if (
+          activeUser &&
+          (activeUser.branchId === selectedBranch.id || activeUser.branchCode === selectedBranch.code)
+        ) {
+          const matchedDiv = divList.find((d) => d.id === activeUser.divisionId);
+          if (matchedDiv) {
+            setSelectedDivision(matchedDiv);
+            return;
+          }
+          if (activeUser.divisionId?.startsWith('CUSTOM_')) {
+            setSelectedDivision(OTHER_DIVISION_OPTION);
+            return;
+          }
+        }
+        if (divList.length > 0) {
+          setSelectedDivision(divList[0]);
+        } else {
+          setSelectedDivision(OTHER_DIVISION_OPTION);
+        }
       }
     }
   }, [selectedBranch?.id]);
 
-  // Update subdivisions when division changes
   useEffect(() => {
     if (selectedBranch && selectedDivision) {
-      const subList = TimetableService.getSubdivisions(selectedBranch.id, selectedDivision.id);
-      setSubdivisions(subList);
-      if (subList.length > 0) {
-        setSelectedSubdivision(subList[0]);
+      if (selectedBranch.id === 'OTHER' || selectedDivision.id === 'OTHER') {
+        setSubdivisions([OTHER_SUBDIVISION_OPTION]);
+        setSelectedSubdivision(OTHER_SUBDIVISION_OPTION);
       } else {
-        setSelectedSubdivision(null);
+        const subList = [
+          ...TimetableService.getSubdivisions(selectedBranch.id, selectedDivision.id),
+          OTHER_SUBDIVISION_OPTION,
+        ];
+        setSubdivisions(subList);
+        if (
+          activeUser &&
+          activeUser.divisionId === selectedDivision.id
+        ) {
+          const matchedSub = subList.find((s) => s.id === activeUser.subdivisionId);
+          if (matchedSub) {
+            setSelectedSubdivision(matchedSub);
+            return;
+          }
+          if (activeUser.subdivisionId?.startsWith('CUSTOM_')) {
+            setSelectedSubdivision(OTHER_SUBDIVISION_OPTION);
+            return;
+          }
+        }
+        if (subList.length > 0) {
+          setSelectedSubdivision(subList[0]);
+        } else {
+          setSelectedSubdivision(OTHER_SUBDIVISION_OPTION);
+        }
       }
     }
   }, [selectedBranch?.id, selectedDivision?.id]);
+
+  const isUpdatingActiveSession =
+    !!activeUser &&
+    !!username.trim() &&
+    activeUser.username.toLowerCase() === username.trim().toLowerCase();
 
   const handleRegister = async () => {
     setErrorMessage('');
@@ -106,7 +193,11 @@ export default function SetupAndAuthScreen() {
       setErrorMessage('Please enter your username');
       return;
     }
-    if (!password || password.length < 3) {
+    if (!isUpdatingActiveSession && (!password || password.length < 3)) {
+      setErrorMessage('Password must be at least 3 characters');
+      return;
+    }
+    if (isUpdatingActiveSession && password && password.length < 3) {
       setErrorMessage('Password must be at least 3 characters');
       return;
     }
@@ -115,17 +206,76 @@ export default function SetupAndAuthScreen() {
       return;
     }
 
+    const isCustomBranch = selectedBranch.id === 'OTHER';
+    const isCustomDiv = selectedDivision.id === 'OTHER';
+    const isCustomSub = selectedSubdivision.id === 'OTHER';
+
+    if (isCustomBranch && !customBranchName.trim()) {
+      setErrorMessage('Please enter your custom branch name');
+      return;
+    }
+    if (isCustomDiv && !customDivisionName.trim()) {
+      setErrorMessage('Please enter your custom division name');
+      return;
+    }
+    if (isCustomSub && !customSubdivisionName.trim()) {
+      setErrorMessage('Please enter your custom batch name');
+      return;
+    }
+
+    const finalBranchId = isCustomBranch
+      ? `CUSTOM_${customBranchName.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+      : selectedBranch.id;
+    const finalBranchCode = isCustomBranch
+      ? customBranchName.trim().toUpperCase()
+      : selectedBranch.code;
+    const finalBranchLabel = isCustomBranch
+      ? customBranchName.trim()
+      : selectedBranch.name;
+
+    const finalDivisionId = isCustomDiv
+      ? `CUSTOM_DIV_${customDivisionName.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+      : selectedDivision.id;
+    const finalDivisionLabel = isCustomDiv
+      ? customDivisionName.trim()
+      : selectedDivision.name;
+
+    const finalSubdivisionId = isCustomSub
+      ? `CUSTOM_BATCH_${customSubdivisionName.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+      : selectedSubdivision.id;
+    const finalSubdivisionLabel = isCustomSub
+      ? customSubdivisionName.trim()
+      : selectedSubdivision.name;
+
     setLoading(true);
+
+    if (isUpdatingActiveSession) {
+      await updateCurrentUser({
+        branchId: finalBranchId,
+        branchCode: finalBranchCode,
+        branchLabel: finalBranchLabel,
+        divisionId: finalDivisionId,
+        divisionLabel: finalDivisionLabel,
+        subdivisionId: finalSubdivisionId,
+        subdivisionLabel: finalSubdivisionLabel,
+        ...(password ? { password } : {}),
+      });
+      setLoading(false);
+      syncWidgets();
+      router.replace('/timetable');
+      return;
+    }
+
     const result = await registerUser({
       username: username.trim(),
       password,
-      branchId: selectedBranch.id,
-      branchCode: selectedBranch.code,
-      branchLabel: selectedBranch.name,
-      divisionId: selectedDivision.id,
-      divisionLabel: selectedDivision.name,
-      subdivisionId: selectedSubdivision.id,
-      subdivisionLabel: selectedSubdivision.name,
+      branchId: finalBranchId,
+      branchCode: finalBranchCode,
+      branchLabel: finalBranchLabel,
+      divisionId: finalDivisionId,
+      divisionLabel: finalDivisionLabel,
+      subdivisionId: finalSubdivisionId,
+      subdivisionLabel: finalSubdivisionLabel,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -136,10 +286,7 @@ export default function SetupAndAuthScreen() {
       return;
     }
 
-    // Sync widgets with new user info!
     syncWidgets();
-
-    // Go directly to timetable!
     router.replace('/timetable');
   };
 
@@ -163,15 +310,34 @@ export default function SetupAndAuthScreen() {
       return;
     }
 
-    // Sync widgets with user info!
     syncWidgets();
-
-    // Go directly to timetable!
     router.replace('/timetable');
   };
 
+  const previewBranch =
+    selectedBranch?.id === 'OTHER' && customBranchName.trim()
+      ? customBranchName.trim()
+      : selectedBranch?.code || selectedBranch?.name || 'Branch';
+  const previewDiv =
+    selectedDivision?.id === 'OTHER' && customDivisionName.trim()
+      ? customDivisionName.trim()
+      : selectedDivision?.name || 'Section';
+  const previewBatch =
+    selectedSubdivision?.id === 'OTHER' && customSubdivisionName.trim()
+      ? customSubdivisionName.trim()
+      : selectedSubdivision
+        ? `Batch ${selectedSubdivision.name}`
+        : 'Batch';
+
+  const containerMaxWidth = mode === 'register' && isDesktop ? 920 : 480;
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[
+        styles.safeArea,
+        { backgroundColor: Platform.OS === 'web' ? 'transparent' : theme.bgBase },
+      ]}
+    >
       <BackgroundOrbs />
 
       <KeyboardAvoidingView
@@ -180,29 +346,97 @@ export default function SetupAndAuthScreen() {
       >
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isDesktop && styles.scrollContentDesktop,
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.innerContainer}>
+          <View style={[styles.innerContainer, { maxWidth: containerMaxWidth }]}>
+            {/* Top Utility Bar */}
+            <View style={styles.topUtilityRow}>
+              <View style={styles.brandRow}>
+                {activeUser && (
+                  <Pressable
+                    onPress={() => router.replace('/timetable')}
+                    hitSlop={8}
+                    style={({ pressed }) => [
+                      styles.backPill,
+                      {
+                        backgroundColor: theme.bgPill,
+                        borderColor: theme.borderMuted,
+                      },
+                      Platform.select({ web: { cursor: 'pointer' } as any }),
+                      pressed && { opacity: 0.75 },
+                    ]}
+                  >
+                    <Ionicons name="arrow-back" size={16} color={theme.textPrimary} />
+                  </Pressable>
+                )}
+                <View>
+                  <Text style={[styles.topEyebrow, { color: theme.cyan }]}>
+                    CAMPUS CONNECT
+                  </Text>
+                  <Text style={[styles.topTitle, { color: theme.textPrimary }]}>
+                    {isUpdatingActiveSession && mode === 'register'
+                      ? 'Update Class Profile'
+                      : 'Timetable Setup'}
+                  </Text>
+                </View>
+              </View>
 
+              <ThemeToggle />
+            </View>
 
             {/* ── SEGMENTED TAB SWITCH: REGISTER vs SIGN IN ─────────── */}
-            <View style={styles.tabContainer}>
+            <View
+              style={[
+                styles.tabContainer,
+                {
+                  backgroundColor: theme.bgCard,
+                  borderColor: theme.borderLight,
+                  maxWidth: 460,
+                  alignSelf: 'center',
+                  width: '100%',
+                },
+                Platform.select({
+                  web: {
+                    backdropFilter: 'blur(22px)',
+                    WebkitBackdropFilter: 'blur(22px)',
+                    boxShadow: theme.shadowCard,
+                  } as any,
+                }),
+              ]}
+            >
               <Pressable
                 onPress={() => {
                   setMode('register');
                   setErrorMessage('');
                 }}
-                style={[styles.tabButton, mode === 'register' && styles.tabButtonActive]}
+                style={[
+                  styles.tabButton,
+                  Platform.select({ web: { cursor: 'pointer' } as any }),
+                  mode === 'register' && {
+                    backgroundColor: theme.bgPillSelected,
+                    borderWidth: 1.2,
+                    borderColor: theme.cyanBorderActive,
+                  },
+                ]}
               >
                 <Ionicons
                   name="person-add-outline"
                   size={16}
-                  color={mode === 'register' ? GlassColors.cyan : GlassColors.textMuted}
+                  color={mode === 'register' ? theme.cyan : theme.textMuted}
                 />
-                <Text style={[styles.tabText, mode === 'register' && styles.tabTextActive]}>
-                  REGISTER
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: mode === 'register' ? theme.cyan : theme.textMuted },
+                    mode === 'register' && styles.tabTextActive,
+                  ]}
+                >
+                  {isUpdatingActiveSession ? 'PROFILE & CLASS' : 'REGISTER'}
                 </Text>
               </Pressable>
 
@@ -211,14 +445,28 @@ export default function SetupAndAuthScreen() {
                   setMode('signin');
                   setErrorMessage('');
                 }}
-                style={[styles.tabButton, mode === 'signin' && styles.tabButtonActive]}
+                style={[
+                  styles.tabButton,
+                  Platform.select({ web: { cursor: 'pointer' } as any }),
+                  mode === 'signin' && {
+                    backgroundColor: theme.bgPillSelected,
+                    borderWidth: 1.2,
+                    borderColor: theme.cyanBorderActive,
+                  },
+                ]}
               >
                 <Ionicons
                   name="log-in-outline"
                   size={16}
-                  color={mode === 'signin' ? GlassColors.cyan : GlassColors.textMuted}
+                  color={mode === 'signin' ? theme.cyan : theme.textMuted}
                 />
-                <Text style={[styles.tabText, mode === 'signin' && styles.tabTextActive]}>
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: mode === 'signin' ? theme.cyan : theme.textMuted },
+                    mode === 'signin' && styles.tabTextActive,
+                  ]}
+                >
                   SIGN IN
                 </Text>
               </Pressable>
@@ -226,19 +474,31 @@ export default function SetupAndAuthScreen() {
 
             {/* ── ERROR MESSAGE BANNER ──────────────────────────────── */}
             {errorMessage ? (
-              <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle" size={18} color="#FF5252" />
-                <Text style={styles.errorText}>{errorMessage}</Text>
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: theme.roseDim,
+                    borderColor: isDark
+                      ? 'rgba(251, 113, 133, 0.45)'
+                      : 'rgba(225, 29, 72, 0.35)',
+                  },
+                ]}
+              >
+                <Ionicons name="alert-circle" size={18} color={theme.rose} />
+                <Text style={[styles.errorText, { color: theme.rose }]}>
+                  {errorMessage}
+                </Text>
               </View>
             ) : null}
 
             {/* ── MODE: SIGN IN ─────────────────────────────────────── */}
             {mode === 'signin' ? (
-              <GlassCard glow style={styles.card}>
-
-
+              <GlassCard borderCyan style={styles.card}>
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>USERNAME</Text>
+                  <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                    USERNAME
+                  </Text>
                   <GlassInput
                     value={username}
                     onChangeText={setUsername}
@@ -249,7 +509,9 @@ export default function SetupAndAuthScreen() {
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>PASSWORD</Text>
+                  <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                    PASSWORD
+                  </Text>
                   <GlassInput
                     value={password}
                     onChangeText={setPassword}
@@ -261,9 +523,9 @@ export default function SetupAndAuthScreen() {
                   />
                 </View>
 
-                <View style={{ marginTop: 24 }}>
+                <View style={{ marginTop: 18 }}>
                   {loading ? (
-                    <ActivityIndicator color={GlassColors.cyan} size="large" />
+                    <ActivityIndicator color={theme.cyan} size="large" />
                   ) : (
                     <GlassButton
                       title="SIGN IN & VIEW TIMETABLE"
@@ -272,147 +534,355 @@ export default function SetupAndAuthScreen() {
                     />
                   )}
                 </View>
-
-
               </GlassCard>
             ) : (
-              /* ── MODE: REGISTER (ALL-IN-ONE SINGLE PAGE) ─────────── */
-              <GlassCard glow style={styles.card}>
+              /* ── MODE: REGISTER / UPDATE CLASS ─────────────────────── */
+              <GlassCard borderCyan style={styles.card}>
+                <View style={isDesktop ? styles.desktopGrid : undefined}>
+                  {/* LEFT COLUMN ON DESKTOP: Account + Branch */}
+                  <View style={isDesktop ? styles.desktopCol : undefined}>
+                    <View style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                        1. USERNAME
+                      </Text>
+                      <GlassInput
+                        value={username}
+                        onChangeText={setUsername}
+                        placeholder="e.g. Om"
+                        iconName="person-outline"
+                        autoCapitalize="words"
+                      />
+                    </View>
 
+                    <View style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                        {isUpdatingActiveSession
+                          ? '2. PASSWORD (OPTIONAL TO UPDATE)'
+                          : '2. PASSWORD'}
+                      </Text>
+                      <GlassInput
+                        value={password}
+                        onChangeText={setPassword}
+                        placeholder={
+                          isUpdatingActiveSession
+                            ? 'Leave blank to keep current password'
+                            : 'Choose a password'
+                        }
+                        secureTextEntry
+                        iconName="lock-closed-outline"
+                        autoCapitalize="none"
+                      />
+                    </View>
 
-                {/* 1. Account Credentials */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>1. USERNAME</Text>
-                  <GlassInput
-                    value={username}
-                    onChangeText={setUsername}
-                    placeholder="xyz"
-                    iconName="person-outline"
-                    autoCapitalize="words"
-                  />
-                </View>
-
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>2. PASSWORD</Text>
-                  <GlassInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="Choose a password"
-                    secureTextEntry
-                    iconName="lock-closed-outline"
-                    autoCapitalize="none"
-                  />
-                </View>
-
-                {/* 2. Select Branch (Responsive Grid - Never overflows) */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.labelRow}>
-                    <Text style={styles.fieldLabel}>3. SELECT BRANCH</Text>
-                    {selectedBranch && (
-                      <Text style={styles.selectedInlineText}>{selectedBranch.name}</Text>
-                    )}
-                  </View>
-
-                  <View style={styles.branchGrid}>
-                    {branches.map((b) => {
-                      const isSelected = selectedBranch?.id === b.id;
-                      return (
-                        <Pressable
-                          key={b.id}
-                          onPress={() => setSelectedBranch(b)}
-                          style={[styles.branchCard, isSelected && styles.branchCardActive]}
-                        >
-                          <Text style={styles.branchEmoji}>{b.emoji}</Text>
-                          <Text style={[styles.branchCode, isSelected && styles.branchCodeActive]}>
-                            {b.code}
-                          </Text>
+                    <View style={styles.fieldGroup}>
+                      <View style={styles.labelRow}>
+                        <Text style={[styles.fieldLabel, { color: theme.cyan, marginBottom: 0 }]}>
+                          3. SELECT BRANCH
+                        </Text>
+                        {selectedBranch && (
                           <Text
-                            numberOfLines={1}
-                            style={[styles.branchName, isSelected && styles.branchNameActive]}
+                            style={[
+                              styles.selectedInlineText,
+                              { color: theme.textSecondary },
+                            ]}
                           >
-                            {b.name}
+                            {selectedBranch.id === 'OTHER' && customBranchName.trim()
+                              ? customBranchName
+                              : selectedBranch.name}
                           </Text>
-                          {isSelected && (
-                            <View style={styles.branchCheckDot}>
-                              <Ionicons name="checkmark" size={10} color="#000" />
-                            </View>
-                          )}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
+                        )}
+                      </View>
 
-                {/* 3. Select Division */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.labelRow}>
-                    <Text style={styles.fieldLabel}>4. SELECT DIVISION</Text>
-                    {selectedDivision && (
-                      <Text style={styles.selectedInlineText}>{selectedDivision.name}</Text>
-                    )}
-                  </View>
+                      <View style={styles.branchGrid}>
+                        {branches.map((b) => {
+                          const isSelected = selectedBranch?.id === b.id;
+                          return (
+                            <Pressable
+                              key={b.id}
+                              onPress={() => setSelectedBranch(b)}
+                              style={[
+                                styles.branchCard,
+                                {
+                                  backgroundColor: isSelected
+                                    ? theme.bgPillSelected
+                                    : theme.bgGlass,
+                                  borderColor: isSelected
+                                    ? theme.cyanBorderActive
+                                    : theme.borderMuted,
+                                },
+                                Platform.select({
+                                  web: {
+                                    cursor: 'pointer',
+                                    boxShadow: isSelected
+                                      ? theme.shadowPillSelected
+                                      : 'none',
+                                  } as any,
+                                }),
+                              ]}
+                            >
+                              <Text style={styles.branchEmoji}>{b.emoji}</Text>
+                              <Text
+                                style={[
+                                  styles.branchCode,
+                                  {
+                                    color: isSelected
+                                      ? theme.cyan
+                                      : theme.textSecondary,
+                                  },
+                                ]}
+                              >
+                                {b.code}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.branchName,
+                                  {
+                                    color: isSelected
+                                      ? theme.textPrimary
+                                      : theme.textMuted,
+                                  },
+                                ]}
+                              >
+                                {b.name}
+                              </Text>
+                              {isSelected && (
+                                <View
+                                  style={[
+                                    styles.branchCheckDot,
+                                    { backgroundColor: theme.cyan },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="checkmark"
+                                    size={10}
+                                    color={theme.textOnAccent}
+                                  />
+                                </View>
+                              )}
+                            </Pressable>
+                          );
+                        })}
+                      </View>
 
-                  <View style={styles.chipsRow}>
-                    {divisions.map((d) => {
-                      const isSelected = selectedDivision?.id === d.id;
-                      return (
-                        <Pressable
-                          key={d.id}
-                          onPress={() => setSelectedDivision(d)}
-                          style={[styles.chipPill, isSelected && styles.chipPillActive]}
-                        >
-                          <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
-                            {d.name}
+                      {selectedBranch?.id === 'OTHER' && (
+                        <View style={{ marginTop: 12 }}>
+                          <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                            ENTER BRANCH NAME
                           </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* 4. Select Subdivision (Batch) */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.labelRow}>
-                    <Text style={styles.fieldLabel}>5. SELECT PRACTICAL BATCH</Text>
-                    {selectedSubdivision && (
-                      <Text style={styles.selectedInlineText}>Batch {selectedSubdivision.name}</Text>
-                    )}
+                          <GlassInput
+                            value={customBranchName}
+                            onChangeText={setCustomBranchName}
+                            placeholder="e.g. AI & Data Science"
+                            iconName="school-outline"
+                            autoCapitalize="words"
+                          />
+                        </View>
+                      )}
+                    </View>
                   </View>
 
-                  <View style={styles.chipsRow}>
-                    {subdivisions.map((s) => {
-                      const isSelected = selectedSubdivision?.id === s.id;
-                      return (
-                        <Pressable
-                          key={s.id}
-                          onPress={() => setSelectedSubdivision(s)}
-                          style={[styles.chipPill, isSelected && styles.chipPillActive]}
-                        >
-                          <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
-                            Batch {s.name}
+                  {/* RIGHT COLUMN ON DESKTOP: Division + Batch + Preview + Submit */}
+                  <View style={isDesktop ? styles.desktopCol : undefined}>
+                    <View style={styles.fieldGroup}>
+                      <View style={styles.labelRow}>
+                        <Text style={[styles.fieldLabel, { color: theme.cyan, marginBottom: 0 }]}>
+                          4. SELECT DIVISION
+                        </Text>
+                        {selectedDivision && (
+                          <Text
+                            style={[
+                              styles.selectedInlineText,
+                              { color: theme.textSecondary },
+                            ]}
+                          >
+                            {selectedDivision.id === 'OTHER' && customDivisionName.trim()
+                              ? customDivisionName
+                              : selectedDivision.name}
                           </Text>
-                        </Pressable>
-                      );
-                    })}
+                        )}
+                      </View>
+
+                      <View style={styles.chipsRow}>
+                        {divisions.map((d) => {
+                          const isSelected = selectedDivision?.id === d.id;
+                          return (
+                            <Pressable
+                              key={d.id}
+                              onPress={() => setSelectedDivision(d)}
+                              style={[
+                                styles.chipPill,
+                                {
+                                  backgroundColor: isSelected
+                                    ? theme.bgPillSelected
+                                    : theme.bgGlass,
+                                  borderColor: isSelected
+                                    ? theme.cyanBorderActive
+                                    : theme.borderMuted,
+                                },
+                                Platform.select({
+                                  web: {
+                                    cursor: 'pointer',
+                                    boxShadow: isSelected
+                                      ? theme.shadowPillSelected
+                                      : 'none',
+                                  } as any,
+                                }),
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  {
+                                    color: isSelected
+                                      ? theme.cyan
+                                      : theme.textSecondary,
+                                  },
+                                  isSelected && { fontWeight: '800' },
+                                ]}
+                              >
+                                {d.name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+
+                      {selectedDivision?.id === 'OTHER' && (
+                        <View style={{ marginTop: 12 }}>
+                          <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                            ENTER DIVISION NAME
+                          </Text>
+                          <GlassInput
+                            value={customDivisionName}
+                            onChangeText={setCustomDivisionName}
+                            placeholder="e.g. Section A"
+                            iconName="grid-outline"
+                            autoCapitalize="words"
+                          />
+                        </View>
+                      )}
+                    </View>
+
+                    <View style={styles.fieldGroup}>
+                      <View style={styles.labelRow}>
+                        <Text style={[styles.fieldLabel, { color: theme.cyan, marginBottom: 0 }]}>
+                          5. SELECT PRACTICAL BATCH
+                        </Text>
+                        {selectedSubdivision && (
+                          <Text
+                            style={[
+                              styles.selectedInlineText,
+                              { color: theme.textSecondary },
+                            ]}
+                          >
+                            {selectedSubdivision.id === 'OTHER' && customSubdivisionName.trim()
+                              ? customSubdivisionName
+                              : `Batch ${selectedSubdivision.name}`}
+                          </Text>
+                        )}
+                      </View>
+
+                      <View style={styles.chipsRow}>
+                        {subdivisions.map((s) => {
+                          const isSelected = selectedSubdivision?.id === s.id;
+                          return (
+                            <Pressable
+                              key={s.id}
+                              onPress={() => setSelectedSubdivision(s)}
+                              style={[
+                                styles.chipPill,
+                                {
+                                  backgroundColor: isSelected
+                                    ? theme.bgPillSelected
+                                    : theme.bgGlass,
+                                  borderColor: isSelected
+                                    ? theme.cyanBorderActive
+                                    : theme.borderMuted,
+                                },
+                                Platform.select({
+                                  web: {
+                                    cursor: 'pointer',
+                                    boxShadow: isSelected
+                                      ? theme.shadowPillSelected
+                                      : 'none',
+                                  } as any,
+                                }),
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  {
+                                    color: isSelected
+                                      ? theme.cyan
+                                      : theme.textSecondary,
+                                  },
+                                  isSelected && { fontWeight: '800' },
+                                ]}
+                              >
+                                {s.id === 'OTHER' ? 'Other' : `Batch ${s.name}`}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+
+                      {selectedSubdivision?.id === 'OTHER' && (
+                        <View style={{ marginTop: 12 }}>
+                          <Text style={[styles.fieldLabel, { color: theme.cyan }]}>
+                            ENTER PRACTICAL BATCH NAME
+                          </Text>
+                          <GlassInput
+                            value={customSubdivisionName}
+                            onChangeText={setCustomSubdivisionName}
+                            placeholder="e.g. Batch A1"
+                            iconName="people-outline"
+                            autoCapitalize="words"
+                          />
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Live Selection Summary Preview */}
+                    <View
+                      style={[
+                        styles.summaryBox,
+                        {
+                          backgroundColor: theme.bgPillAction,
+                          borderColor: theme.cyanBorder,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="school-outline" size={18} color={theme.cyan} />
+                      <Text
+                        style={[
+                          styles.summaryBoxText,
+                          { color: theme.textPrimary },
+                        ]}
+                      >
+                        {previewBranch} • {previewDiv} • {previewBatch}
+                      </Text>
+                    </View>
+
+                    {/* Submit Button */}
+                    <View style={{ marginTop: 18 }}>
+                      {loading ? (
+                        <ActivityIndicator color={theme.cyan} size="large" />
+                      ) : (
+                        <GlassButton
+                          title={
+                            isUpdatingActiveSession
+                              ? 'UPDATE & VIEW TIMETABLE'
+                              : 'SAVE & VIEW TIMETABLE'
+                          }
+                          onPress={handleRegister}
+                          iconName="sparkles-outline"
+                        />
+                      )}
+                    </View>
                   </View>
                 </View>
-
-
-
-                {/* Submit Button */}
-                <View style={{ marginTop: 20 }}>
-                  {loading ? (
-                    <ActivityIndicator color={GlassColors.cyan} size="large" />
-                  ) : (
-                    <GlassButton
-                      title="SAVE & VIEW TIMETABLE"
-                      onPress={handleRegister}
-                      iconName="sparkles-outline"
-                    />
-                  )}
-                </View>
-
-
               </GlassCard>
             )}
           </View>
@@ -426,7 +896,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     width: '100%',
-    backgroundColor: GlassColors.bgDark,
   },
   keyboardAvoid: {
     flex: 1,
@@ -439,58 +908,52 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: Platform.OS === 'android' ? 36 : 20,
-    paddingBottom: 50,
+    paddingBottom: 78,
     alignItems: 'center',
     width: '100%',
+  },
+  scrollContentDesktop: {
+    paddingHorizontal: 28,
+    paddingTop: 32,
   },
   innerContainer: {
     width: '100%',
-    maxWidth: 480,
   },
-  brandingSection: {
+  topUtilityRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 20,
+    justifyContent: 'space-between',
+    marginBottom: 18,
   },
-  logoBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(0, 229, 255, 0.12)',
-    borderWidth: 2,
-    borderColor: GlassColors.cyan,
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backPill: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 20px rgba(0, 229, 255, 0.4)',
-      } as any,
-    }),
   },
-  logoEmoji: {
-    fontSize: 28,
+  topEyebrow: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 2,
   },
-  brandTitle: {
+  topTitle: {
     fontSize: 20,
     fontWeight: '900',
-    color: GlassColors.textPrimary,
-    letterSpacing: 2.5,
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: GlassColors.cyan,
-    letterSpacing: 3,
-    marginTop: 3,
+    letterSpacing: 0.3,
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 16,
-    padding: 4,
+    borderRadius: 999,
+    padding: 5,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1.2,
   },
   tabButton: {
     flex: 1,
@@ -499,35 +962,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 12,
-  },
-  tabButtonActive: {
-    backgroundColor: 'rgba(0, 229, 255, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 229, 255, 0.4)',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 12px rgba(0, 229, 255, 0.3)',
-      } as any,
-    }),
+    borderRadius: 999,
   },
   tabText: {
     fontSize: 12,
     fontWeight: '800',
-    color: GlassColors.textMuted,
     letterSpacing: 1,
   },
   tabTextActive: {
-    color: GlassColors.cyan,
     fontWeight: '900',
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255, 82, 82, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 82, 82, 0.4)',
+    borderWidth: 1.2,
     borderRadius: 14,
     padding: 12,
     marginBottom: 16,
@@ -535,26 +984,20 @@ const styles = StyleSheet.create({
   errorText: {
     flex: 1,
     fontSize: 13,
-    color: '#FF8A80',
     fontWeight: '600',
   },
   card: {
     width: '100%',
-    padding: 20,
+    padding: 22,
   },
-  formHeader: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: GlassColors.textPrimary,
-    letterSpacing: 0.5,
-    marginBottom: 4,
+  desktopGrid: {
+    flexDirection: 'row',
+    gap: 28,
+    alignItems: 'flex-start',
   },
-  formSubHeader: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: GlassColors.textMuted,
-    lineHeight: 18,
-    marginBottom: 18,
+  desktopCol: {
+    flex: 1,
+    minWidth: 0,
   },
   fieldGroup: {
     marginBottom: 18,
@@ -568,14 +1011,12 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: GlassColors.cyan,
-    letterSpacing: 1.5,
+    letterSpacing: 1.3,
     marginBottom: 8,
   },
   selectedInlineText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: GlassColors.textPrimary,
   },
   branchGrid: {
     flexDirection: 'row',
@@ -585,49 +1026,27 @@ const styles = StyleSheet.create({
   branchCard: {
     width: '31%',
     flexGrow: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1.4,
     borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: 6,
     alignItems: 'center',
     position: 'relative',
-    ...Platform.select({
-      web: { cursor: 'pointer' } as any,
-    }),
-  },
-  branchCardActive: {
-    borderColor: GlassColors.cyan,
-    backgroundColor: 'rgba(0, 229, 255, 0.14)',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 16px rgba(0, 229, 255, 0.45)',
-      } as any,
-    }),
   },
   branchEmoji: {
     fontSize: 20,
     marginBottom: 4,
   },
   branchCode: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '900',
-    color: GlassColors.textMuted,
-    letterSpacing: 1,
-  },
-  branchCodeActive: {
-    color: GlassColors.cyan,
+    letterSpacing: 0.8,
   },
   branchName: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '600',
-    color: GlassColors.textDim,
     marginTop: 2,
     textAlign: 'center',
-  },
-  branchNameActive: {
-    color: GlassColors.textPrimary,
   },
   branchCheckDot: {
     position: 'absolute',
@@ -636,7 +1055,6 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: GlassColors.cyan,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -646,59 +1064,27 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chipPill: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 15,
     paddingVertical: 10,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
-    ...Platform.select({
-      web: { cursor: 'pointer' } as any,
-    }),
-  },
-  chipPillActive: {
-    borderColor: GlassColors.cyan,
-    backgroundColor: 'rgba(0, 229, 255, 0.16)',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 12px rgba(0, 229, 255, 0.4)',
-      } as any,
-    }),
+    borderRadius: 13,
+    borderWidth: 1.4,
   },
   chipText: {
     fontSize: 13,
     fontWeight: '700',
-    color: GlassColors.textMuted,
-  },
-  chipTextActive: {
-    color: GlassColors.cyan,
-    fontWeight: '900',
   },
   summaryBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(0, 229, 255, 0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 229, 255, 0.25)',
-    borderRadius: 14,
-    padding: 12,
+    gap: 10,
+    borderWidth: 1.2,
+    borderRadius: 16,
+    padding: 13,
     marginTop: 6,
-    marginBottom: 4,
   },
   summaryBoxText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: GlassColors.textSecondary,
-    flex: 1,
-  },
-  switchModeLink: {
-    alignItems: 'center',
-    paddingVertical: 14,
-    marginTop: 8,
-  },
-  switchModeText: {
     fontSize: 13,
-    color: GlassColors.textMuted,
+    fontWeight: '700',
+    flex: 1,
   },
 });

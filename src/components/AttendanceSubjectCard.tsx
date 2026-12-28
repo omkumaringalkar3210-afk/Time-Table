@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { GlassColors } from '@/theme/glass-theme';
 import { GlassCard } from '@/components/GlassCard';
 import { SubjectStats, TrackedSubject } from '@/services/attendance-service';
+import { useTheme } from '@/theme/theme-context';
 
 interface AttendanceSubjectCardProps {
   subject: TrackedSubject;
@@ -11,6 +11,7 @@ interface AttendanceSubjectCardProps {
   onImportPress: () => void;
   onHistoryPress: () => void;
   onSettingsPress?: () => void;
+  style?: StyleProp<ViewStyle>;
 }
 
 export const AttendanceSubjectCard: React.FC<AttendanceSubjectCardProps> = ({
@@ -18,21 +19,25 @@ export const AttendanceSubjectCard: React.FC<AttendanceSubjectCardProps> = ({
   stats,
   onImportPress,
   onHistoryPress,
+  style,
 }) => {
+  const { theme, isDark } = useTheme();
   const isLab = subject.classType === 'lab';
-  const typeColor = isLab ? GlassColors.purple : GlassColors.cyan;
+  const typeColor = isLab ? theme.purple : theme.cyan;
   const isNA = stats.percentage < 0;
   const isMeeting = stats.isMeetingTarget;
   const statusColor = isNA
-    ? GlassColors.textMuted
+    ? theme.textMuted
     : isMeeting
-    ? GlassColors.emerald
-    : GlassColors.rose;
+      ? theme.emerald
+      : theme.rose;
 
   const percentDisplay = isNA ? 'N/A' : `${stats.percentage}%`;
-  const progressRatio = isNA || stats.totalConducted === 0 ? 0 : Math.min(1, stats.totalAttended / stats.totalConducted);
+  const progressRatio =
+    isNA || stats.totalConducted === 0
+      ? 0
+      : Math.min(1, stats.totalAttended / stats.totalConducted);
 
-  // Status message
   let statusMessage = '';
   if (isNA) {
     statusMessage = 'No classes conducted yet';
@@ -45,32 +50,65 @@ export const AttendanceSubjectCard: React.FC<AttendanceSubjectCardProps> = ({
   }
 
   return (
-    <GlassCard style={styles.card}>
+    <GlassCard style={[styles.card, style]}>
       {/* Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleContainer}>
           <View style={styles.badgeRow}>
-            <View style={[styles.typeBadge, { backgroundColor: isLab ? GlassColors.purpleDim : GlassColors.cyanDim, borderColor: typeColor }]}>
+            <View
+              style={[
+                styles.typeBadge,
+                {
+                  backgroundColor: isLab ? theme.purpleDim : theme.cyanDim,
+                  borderColor: typeColor,
+                },
+              ]}
+            >
               <Text style={[styles.typeBadgeText, { color: typeColor }]}>
                 {isLab ? 'LAB / PRACTICAL' : 'LECTURE'}
               </Text>
             </View>
-            <View style={styles.targetBadge}>
-              <Text style={styles.targetBadgeText}>Target: {stats.target}%</Text>
+            <View
+              style={[
+                styles.targetBadge,
+                { backgroundColor: theme.bgGlass },
+              ]}
+            >
+              <Text style={[styles.targetBadgeText, { color: theme.textSecondary }]}>
+                Target: {stats.target}%
+              </Text>
             </View>
             {subject.previousConducted > 0 && (
-              <View style={styles.importedBadge}>
-                <Text style={styles.importedBadgeText}>Past Data Added</Text>
+              <View
+                style={[
+                  styles.importedBadge,
+                  {
+                    backgroundColor: theme.cyanDim,
+                    borderColor: theme.cyanBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.importedBadgeText, { color: theme.cyan }]}>
+                  Past Data Added
+                </Text>
               </View>
             )}
           </View>
-          <Text style={styles.subjectName} numberOfLines={2}>
+          <Text style={[styles.subjectName, { color: theme.textPrimary }]} numberOfLines={2}>
             {subject.subjectName}
           </Text>
         </View>
 
         {/* Percentage Box */}
-        <View style={[styles.percentBox, { borderColor: statusColor, backgroundColor: 'rgba(6, 10, 23, 0.7)' }]}>
+        <View
+          style={[
+            styles.percentBox,
+            {
+              borderColor: statusColor,
+              backgroundColor: isDark ? 'rgba(6, 12, 24, 0.72)' : 'rgba(255, 255, 255, 0.9)',
+            },
+          ]}
+        >
           <Text style={[styles.percentNumber, { color: statusColor }]}>
             {percentDisplay}
           </Text>
@@ -80,9 +118,18 @@ export const AttendanceSubjectCard: React.FC<AttendanceSubjectCardProps> = ({
         </View>
       </View>
 
-      {/* Progress Bar with Target Marker */}
+      {/* Progress Bar */}
       <View style={styles.progressContainer}>
-        <View style={styles.progressBarBackground}>
+        <View
+          style={[
+            styles.progressBarBackground,
+            {
+              backgroundColor: isDark
+                ? 'rgba(255, 255, 255, 0.08)'
+                : 'rgba(148, 163, 184, 0.2)',
+            },
+          ]}
+        >
           <View
             style={[
               styles.progressBarFill,
@@ -92,20 +139,39 @@ export const AttendanceSubjectCard: React.FC<AttendanceSubjectCardProps> = ({
               },
             ]}
           />
-          {/* Target marker line */}
           <View
             style={[
               styles.targetMarker,
-              { left: `${Math.min(99, stats.target)}%` },
+              {
+                left: `${Math.min(99, stats.target)}%`,
+                backgroundColor: isDark ? '#FFFFFF' : '#0F172A',
+              },
             ]}
           />
         </View>
       </View>
 
-      {/* Status Alert Banner */}
-      <View style={[styles.statusAlert, { backgroundColor: isMeeting ? GlassColors.emeraldDim : GlassColors.roseDim }]}>
+      {/* Status Alert */}
+      <View
+        style={[
+          styles.statusAlert,
+          {
+            backgroundColor: isNA
+              ? theme.bgGlass
+              : isMeeting
+                ? theme.emeraldDim
+                : theme.roseDim,
+          },
+        ]}
+      >
         <Ionicons
-          name={isNA ? 'information-circle-outline' : isMeeting ? 'checkmark-circle' : 'alert-circle'}
+          name={
+            isNA
+              ? 'information-circle-outline'
+              : isMeeting
+                ? 'checkmark-circle'
+                : 'alert-circle'
+          }
           size={14}
           color={statusColor}
         />
@@ -115,43 +181,72 @@ export const AttendanceSubjectCard: React.FC<AttendanceSubjectCardProps> = ({
       </View>
 
       {/* Metrics Row */}
-      <View style={styles.metricsRow}>
+      <View
+        style={[
+          styles.metricsRow,
+          {
+            backgroundColor: isDark
+              ? 'rgba(0, 0, 0, 0.24)'
+              : 'rgba(241, 245, 249, 0.85)',
+          },
+        ]}
+      >
         <View style={styles.metricItem}>
-          <Text style={styles.metricLabel}>CONDUCTED</Text>
-          <Text style={styles.metricValue}>{stats.totalConducted}</Text>
+          <Text style={[styles.metricLabel, { color: theme.textMuted }]}>CONDUCTED</Text>
+          <Text style={[styles.metricValue, { color: theme.textPrimary }]}>
+            {stats.totalConducted}
+          </Text>
         </View>
-        <View style={styles.metricDivider} />
+        <View style={[styles.metricDivider, { backgroundColor: theme.borderMuted }]} />
         <View style={styles.metricItem}>
-          <Text style={[styles.metricLabel, { color: GlassColors.emerald }]}>ATTENDED</Text>
-          <Text style={[styles.metricValue, { color: GlassColors.emerald }]}>{stats.totalAttended}</Text>
+          <Text style={[styles.metricLabel, { color: theme.emerald }]}>ATTENDED</Text>
+          <Text style={[styles.metricValue, { color: theme.emerald }]}>
+            {stats.totalAttended}
+          </Text>
         </View>
-        <View style={styles.metricDivider} />
+        <View style={[styles.metricDivider, { backgroundColor: theme.borderMuted }]} />
         <View style={styles.metricItem}>
-          <Text style={[styles.metricLabel, { color: GlassColors.rose }]}>MISSED</Text>
-          <Text style={[styles.metricValue, { color: GlassColors.rose }]}>{stats.totalMissed}</Text>
+          <Text style={[styles.metricLabel, { color: theme.rose }]}>MISSED</Text>
+          <Text style={[styles.metricValue, { color: theme.rose }]}>
+            {stats.totalMissed}
+          </Text>
         </View>
       </View>
 
       {/* Action Buttons */}
       <View style={styles.actionRow}>
         <TouchableOpacity
-          style={styles.actionBtn}
+          style={[
+            styles.actionBtn,
+            {
+              backgroundColor: theme.bgPillAction,
+              borderColor: theme.borderAction,
+            },
+            Platform.select({ web: { cursor: 'pointer' } as any }),
+          ]}
           onPress={onImportPress}
           activeOpacity={0.7}
         >
-          <Ionicons name="cloud-upload-outline" size={14} color={GlassColors.cyanBright} />
-          <Text style={styles.actionBtnText}>
+          <Ionicons name="cloud-upload-outline" size={14} color={theme.cyan} />
+          <Text style={[styles.actionBtnText, { color: theme.cyan }]}>
             {subject.previousConducted > 0 ? 'Edit Past Totals' : '+ Add Past Totals'}
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.actionBtn, styles.historyBtn]}
+          style={[
+            styles.actionBtn,
+            {
+              backgroundColor: theme.bgGlass,
+              borderColor: theme.borderMuted,
+            },
+            Platform.select({ web: { cursor: 'pointer' } as any }),
+          ]}
           onPress={onHistoryPress}
           activeOpacity={0.7}
         >
-          <Ionicons name="time-outline" size={14} color={GlassColors.textSecondary} />
-          <Text style={[styles.actionBtnText, { color: GlassColors.textSecondary }]}>
+          <Ionicons name="time-outline" size={14} color={theme.textSecondary} />
+          <Text style={[styles.actionBtnText, { color: theme.textSecondary }]}>
             History & Logs
           </Text>
         </TouchableOpacity>
@@ -164,10 +259,7 @@ const styles = StyleSheet.create({
   card: {
     padding: 16,
     marginVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: GlassColors.borderLight,
-    backgroundColor: 'rgba(11, 19, 43, 0.75)',
+    borderRadius: 18,
   },
   headerRow: {
     flexDirection: 'row',
@@ -189,7 +281,7 @@ const styles = StyleSheet.create({
   typeBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
   },
   typeBadgeText: {
@@ -198,33 +290,27 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   targetBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 999,
   },
   targetBadgeText: {
     fontSize: 10,
-    color: GlassColors.textSecondary,
     fontWeight: '600',
   },
   importedBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: 'rgba(56, 189, 248, 0.15)',
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderRadius: 999,
     borderWidth: 1,
   },
   importedBadgeText: {
     fontSize: 9,
-    color: GlassColors.cyanBright,
     fontWeight: '700',
   },
   subjectName: {
     fontSize: 16,
-    fontWeight: '700',
-    color: GlassColors.textPrimary,
+    fontWeight: '800',
     lineHeight: 22,
   },
   percentBox: {
@@ -232,13 +318,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1.5,
     minWidth: 78,
   },
   percentNumber: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   percentLabel: {
     fontSize: 9,
@@ -252,7 +338,6 @@ const styles = StyleSheet.create({
   progressBarBackground: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -265,9 +350,8 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 2,
-    backgroundColor: '#FFFFFF',
     zIndex: 2,
-    opacity: 0.8,
+    opacity: 0.75,
   },
   statusAlert: {
     flexDirection: 'row',
@@ -275,7 +359,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 10,
     marginBottom: 12,
   },
   statusAlertText: {
@@ -286,8 +370,7 @@ const styles = StyleSheet.create({
   metricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 8,
     paddingHorizontal: 12,
     marginBottom: 12,
@@ -299,19 +382,16 @@ const styles = StyleSheet.create({
   metricDivider: {
     width: 1,
     height: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   metricLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: GlassColors.textMuted,
     letterSpacing: 0.5,
     marginBottom: 2,
   },
   metricValue: {
     fontSize: 15,
     fontWeight: '800',
-    color: GlassColors.textPrimary,
   },
   actionRow: {
     flexDirection: 'row',
@@ -325,18 +405,11 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: 'rgba(0, 229, 255, 0.08)',
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(0, 229, 255, 0.2)',
-  },
-  historyBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   actionBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: GlassColors.cyanBright,
   },
 });

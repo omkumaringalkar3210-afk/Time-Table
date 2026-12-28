@@ -9,12 +9,13 @@ import {
   ActivityIndicator,
   RefreshControl,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BackgroundOrbs } from '@/components/BackgroundOrbs';
 import { GlassCard } from '@/components/GlassCard';
-import { GlassColors } from '@/theme/glass-theme';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { CircularProgress } from '@/components/CircularProgress';
 import { AttendanceSubjectCard } from '@/components/AttendanceSubjectCard';
 import { PreviousAttendanceModal } from '@/components/PreviousAttendanceModal';
@@ -27,13 +28,17 @@ import {
   getOverallStats,
   getSubjectStats,
   TrackedSubject,
-  SubjectStats,
   OverallStats,
   getTodayPendingCount,
 } from '@/services/attendance-service';
+import { useTheme } from '@/theme/theme-context';
 
 export default function AttendanceDashboardScreen() {
   const router = useRouter();
+  const { theme, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [store, setStore] = useState<AttendanceStore | null>(null);
@@ -41,12 +46,12 @@ export default function AttendanceDashboardScreen() {
   const [pendingToday, setPendingToday] = useState(0);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
 
-  // Filter: 'all' | 'lecture' | 'lab'
   const [activeTab, setActiveTab] = useState<'all' | 'lecture' | 'lab'>('all');
 
-  // Modal states
-  const [selectedSubjectForImport, setSelectedSubjectForImport] = useState<TrackedSubject | null>(null);
-  const [selectedSubjectForHistory, setSelectedSubjectForHistory] = useState<TrackedSubject | null>(null);
+  const [selectedSubjectForImport, setSelectedSubjectForImport] =
+    useState<TrackedSubject | null>(null);
+  const [selectedSubjectForHistory, setSelectedSubjectForHistory] =
+    useState<TrackedSubject | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -56,7 +61,6 @@ export default function AttendanceDashboardScreen() {
 
       const s = await getAttendanceStore();
 
-      // If setup not completed yet, redirect to setup
       if (!s.setupComplete || s.subjects.length === 0) {
         router.replace('/attendance-setup' as any);
         return;
@@ -93,11 +97,18 @@ export default function AttendanceDashboardScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView
+        style={[
+          styles.safeArea,
+          { backgroundColor: Platform.OS === 'web' ? 'transparent' : theme.bgBase },
+        ]}
+      >
         <BackgroundOrbs />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={GlassColors.cyan} />
-          <Text style={styles.loadingText}>Loading attendance data...</Text>
+          <ActivityIndicator size="large" color={theme.cyan} />
+          <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+            Loading attendance data...
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -105,7 +116,6 @@ export default function AttendanceDashboardScreen() {
 
   if (!store || !overallStats) return null;
 
-  // Filter tracked subjects
   const filteredSubjects = store.subjects.filter((s) => {
     if (!s.isTracked) return false;
     if (activeTab === 'lecture') return s.classType === 'lecture';
@@ -114,201 +124,329 @@ export default function AttendanceDashboardScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[
+        styles.safeArea,
+        { backgroundColor: Platform.OS === 'web' ? 'transparent' : theme.bgBase },
+      ]}
+    >
       <BackgroundOrbs />
 
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerBtn}
-          onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="arrow-back" size={22} color={GlassColors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleBox}>
-          <Text style={styles.headerTitle}>Attendance Tracker</Text>
-          <Text style={styles.headerSubtitle}>
-            {currentUser?.divisionId || 'Semester'} Overview
-          </Text>
-        </View>
-
-        <View style={styles.headerRightActions}>
+      {/* Centered Responsive Header */}
+      <View
+        style={[
+          styles.headerOuter,
+          {
+            borderBottomColor: theme.borderMuted,
+            backgroundColor: isDark
+              ? 'rgba(7, 16, 25, 0.72)'
+              : 'rgba(255, 255, 255, 0.68)',
+          },
+          Platform.select({
+            web: {
+              backdropFilter: 'blur(20px)',
+              WebkitBackdropFilter: 'blur(20px)',
+            } as any,
+          }),
+        ]}
+      >
+        <View style={styles.headerInner}>
           <TouchableOpacity
-            style={styles.headerBtn}
-            onPress={() => setSettingsVisible(true)}
+            style={[
+              styles.headerBtn,
+              { backgroundColor: theme.bgPill, borderColor: theme.borderMuted },
+              Platform.select({ web: { cursor: 'pointer' } as any }),
+            ]}
+            onPress={() => router.back()}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="settings-outline" size={20} color={GlassColors.cyanBright} />
+            <Ionicons name="arrow-back" size={20} color={theme.textPrimary} />
           </TouchableOpacity>
+
+          <View style={styles.headerTitleBox}>
+            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
+              Attendance Tracker
+            </Text>
+            <Text style={[styles.headerSubtitle, { color: theme.textMuted }]}>
+              {currentUser?.divisionLabel || currentUser?.divisionId || 'Semester'} Overview
+            </Text>
+          </View>
+
+          <View style={styles.headerRightActions}>
+            <ThemeToggle compact />
+            <TouchableOpacity
+              style={[
+                styles.headerBtn,
+                { backgroundColor: theme.bgPill, borderColor: theme.borderAction },
+                Platform.select({ web: { cursor: 'pointer' } as any }),
+              ]}
+              onPress={() => setSettingsVisible(true)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="settings-outline" size={19} color={theme.cyan} />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isDesktop && styles.scrollContentDesktop,
+        ]}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={GlassColors.cyan} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.cyan}
+          />
         }
       >
-        {/* Quick Action: Mark Today Attendance Banner */}
-        <TouchableOpacity
-          style={styles.markBanner}
-          onPress={() => router.push('/mark-attendance' as any)}
-          activeOpacity={0.8}
-        >
-          <View style={styles.markBannerLeft}>
-            <View style={styles.markIconBox}>
-              <Ionicons name="calendar-outline" size={22} color="#060A17" />
-            </View>
-            <View>
-              <Text style={styles.markBannerTitle}>Mark Today's Classes</Text>
-              <Text style={styles.markBannerSubtitle}>
-                {pendingToday > 0
-                  ? `⚡ ${pendingToday} class${pendingToday > 1 ? 'es' : ''} waiting to be marked`
-                  : 'All scheduled classes recorded today'}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.markBannerArrow}>
-            <Ionicons name="chevron-forward" size={18} color="#060A17" />
-          </View>
-        </TouchableOpacity>
+        <View style={styles.centeredWrapper}>
+          {/* Top Overview Area: Side-by-side on desktop */}
+          <View style={isDesktop ? styles.desktopTopGrid : undefined}>
+            <View style={isDesktop ? { flex: 1.55 } : undefined}>
+              <GlassCard borderCyan style={styles.statsOverviewCard}>
+                <View style={styles.overviewHeader}>
+                  <Text style={[styles.overviewTitle, { color: theme.cyan }]}>
+                    SEMESTER ATTENDANCE CRITERIA
+                  </Text>
+                  <Text style={[styles.overviewCount, { color: theme.textSecondary }]}>
+                    {overallStats.totalAttended} / {overallStats.totalConducted} classes
+                  </Text>
+                </View>
 
-        {/* 4 Levels of Attendance Overview Card */}
-        <GlassCard style={styles.statsOverviewCard}>
-          <View style={styles.overviewHeader}>
-            <Text style={styles.overviewTitle}>SEMESTER ATTENDANCE CRITERIA</Text>
-            <Text style={styles.overviewCount}>
-              {overallStats.totalAttended} / {overallStats.totalConducted} classes
+                <View style={styles.ringsRow}>
+                  <CircularProgress
+                    percentage={overallStats.overallPercentage}
+                    label="Overall"
+                    sublabel={`${overallStats.totalAttended}/${overallStats.totalConducted}`}
+                    color={theme.cyan}
+                    size={92}
+                  />
+
+                  <CircularProgress
+                    percentage={overallStats.lecturePercentage}
+                    target={overallStats.lectureTarget}
+                    label="Lectures"
+                    sublabel={`${overallStats.lectureAttended}/${overallStats.lectureConducted}`}
+                    color={theme.cyanBright}
+                    size={92}
+                  />
+
+                  <CircularProgress
+                    percentage={overallStats.labPercentage}
+                    target={overallStats.labTarget}
+                    label="Labs"
+                    sublabel={`${overallStats.labAttended}/${overallStats.labConducted}`}
+                    color={theme.purple}
+                    size={92}
+                  />
+                </View>
+
+                <View
+                  style={[
+                    styles.quickMetricsStrip,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(0, 0, 0, 0.28)'
+                        : 'rgba(241, 245, 249, 0.85)',
+                    },
+                  ]}
+                >
+                  <View style={styles.quickMetric}>
+                    <Text style={[styles.qmLabel, { color: theme.textMuted }]}>
+                      TOTAL ATTENDED
+                    </Text>
+                    <Text style={[styles.qmValue, { color: theme.emerald }]}>
+                      {overallStats.totalAttended}
+                    </Text>
+                  </View>
+                  <View style={[styles.qmDivider, { backgroundColor: theme.borderMuted }]} />
+                  <View style={styles.quickMetric}>
+                    <Text style={[styles.qmLabel, { color: theme.textMuted }]}>
+                      MISSED
+                    </Text>
+                    <Text style={[styles.qmValue, { color: theme.rose }]}>
+                      {Math.max(
+                        0,
+                        overallStats.totalConducted - overallStats.totalAttended
+                      )}
+                    </Text>
+                  </View>
+                  <View style={[styles.qmDivider, { backgroundColor: theme.borderMuted }]} />
+                  <View style={styles.quickMetric}>
+                    <Text style={[styles.qmLabel, { color: theme.textMuted }]}>
+                      TARGET LEC
+                    </Text>
+                    <Text style={[styles.qmValue, { color: theme.cyan }]}>
+                      {overallStats.lectureTarget}%
+                    </Text>
+                  </View>
+                  <View style={[styles.qmDivider, { backgroundColor: theme.borderMuted }]} />
+                  <View style={styles.quickMetric}>
+                    <Text style={[styles.qmLabel, { color: theme.textMuted }]}>
+                      TARGET LAB
+                    </Text>
+                    <Text style={[styles.qmValue, { color: theme.purple }]}>
+                      {overallStats.labTarget}%
+                    </Text>
+                  </View>
+                </View>
+              </GlassCard>
+            </View>
+
+            {/* Mark Today Banner */}
+            <View style={isDesktop ? { flex: 1 } : undefined}>
+              <TouchableOpacity
+                style={[
+                  styles.markBanner,
+                  isDesktop && styles.markBannerDesktop,
+                  {
+                    backgroundColor: theme.bgLiveCard,
+                    borderColor: theme.cyanBorderActive,
+                  },
+                  Platform.select({
+                    web: {
+                      cursor: 'pointer',
+                      backdropFilter: 'blur(24px)',
+                      WebkitBackdropFilter: 'blur(24px)',
+                      boxShadow: theme.shadowLiveCard,
+                    } as any,
+                  }),
+                ]}
+                onPress={() => router.push('/mark-attendance' as any)}
+                activeOpacity={0.82}
+              >
+                <View style={styles.markBannerLeft}>
+                  <View
+                    style={[
+                      styles.markIconBox,
+                      {
+                        backgroundColor: theme.cyan,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="calendar-outline"
+                      size={22}
+                      color={theme.textOnAccent}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.markBannerTitle, { color: theme.textPrimary }]}>
+                      Mark Today's Classes
+                    </Text>
+                    <Text
+                      style={[
+                        styles.markBannerSubtitle,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      {pendingToday > 0
+                        ? `${pendingToday} class${pendingToday > 1 ? 'es' : ''} waiting to be marked`
+                        : 'All scheduled classes recorded today'}
+                    </Text>
+                  </View>
+                </View>
+                <View
+                  style={[
+                    styles.markBannerArrow,
+                    { backgroundColor: theme.cyan },
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={theme.textOnAccent}
+                  />
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Subjects Header & Filter Tabs */}
+          <View style={styles.subjectsHeaderRow}>
+            <Text style={[styles.subjectsHeaderTitle, { color: theme.textSecondary }]}>
+              INDIVIDUAL SUBJECTS ({filteredSubjects.length})
             </Text>
-          </View>
 
-          {/* 3 Circular Rings (Overall, Lecture, Lab) */}
-          <View style={styles.ringsRow}>
-            <CircularProgress
-              percentage={overallStats.overallPercentage}
-              label="Overall"
-              sublabel={`${overallStats.totalAttended}/${overallStats.totalConducted}`}
-              color={GlassColors.cyan}
-              size={92}
-            />
-
-            <CircularProgress
-              percentage={overallStats.lecturePercentage}
-              target={overallStats.lectureTarget}
-              label="Lectures"
-              sublabel={`${overallStats.lectureAttended}/${overallStats.lectureConducted}`}
-              color={GlassColors.cyanBright}
-              size={92}
-            />
-
-            <CircularProgress
-              percentage={overallStats.labPercentage}
-              target={overallStats.labTarget}
-              label="Labs"
-              sublabel={`${overallStats.labAttended}/${overallStats.labConducted}`}
-              color={GlassColors.purple}
-              size={92}
-            />
-          </View>
-
-          {/* Quick Metrics Strip */}
-          <View style={styles.quickMetricsStrip}>
-            <View style={styles.quickMetric}>
-              <Text style={styles.qmLabel}>TOTAL ATTENDED</Text>
-              <Text style={[styles.qmValue, { color: GlassColors.emerald }]}>
-                {overallStats.totalAttended}
-              </Text>
-            </View>
-            <View style={styles.qmDivider} />
-            <View style={styles.quickMetric}>
-              <Text style={styles.qmLabel}>MISSED</Text>
-              <Text style={[styles.qmValue, { color: GlassColors.rose }]}>
-                {Math.max(0, overallStats.totalConducted - overallStats.totalAttended)}
-              </Text>
-            </View>
-            <View style={styles.qmDivider} />
-            <View style={styles.quickMetric}>
-              <Text style={styles.qmLabel}>TARGET LEC</Text>
-              <Text style={[styles.qmValue, { color: GlassColors.cyan }]}>
-                {overallStats.lectureTarget}%
-              </Text>
-            </View>
-            <View style={styles.qmDivider} />
-            <View style={styles.quickMetric}>
-              <Text style={styles.qmLabel}>TARGET LAB</Text>
-              <Text style={[styles.qmValue, { color: GlassColors.purple }]}>
-                {overallStats.labTarget}%
-              </Text>
-            </View>
-          </View>
-        </GlassCard>
-
-        {/* Level 1: Individual Subjects Header & Filter Tabs */}
-        <View style={styles.subjectsHeaderRow}>
-          <Text style={styles.subjectsHeaderTitle}>
-            INDIVIDUAL SUBJECTS ({filteredSubjects.length})
-          </Text>
-
-          <View style={styles.tabsContainer}>
-            <TouchableOpacity
-              style={[styles.tabBtn, activeTab === 'all' && styles.tabBtnActive]}
-              onPress={() => setActiveTab('all')}
+            <View
+              style={[
+                styles.tabsContainer,
+                {
+                  backgroundColor: theme.bgCard,
+                  borderColor: theme.borderMuted,
+                },
+              ]}
             >
-              <Text style={[styles.tabText, activeTab === 'all' && styles.tabTextActive]}>
-                All
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tabBtn, activeTab === 'lecture' && styles.tabBtnActive]}
-              onPress={() => setActiveTab('lecture')}
-            >
-              <Text style={[styles.tabText, activeTab === 'lecture' && styles.tabTextActive]}>
-                Lectures
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tabBtn, activeTab === 'lab' && styles.tabBtnActive]}
-              onPress={() => setActiveTab('lab')}
-            >
-              <Text style={[styles.tabText, activeTab === 'lab' && styles.tabTextActive]}>
-                Labs
-              </Text>
-            </TouchableOpacity>
+              {(['all', 'lecture', 'lab'] as const).map((tab) => (
+                <TouchableOpacity
+                  key={tab}
+                  style={[
+                    styles.tabBtn,
+                    Platform.select({ web: { cursor: 'pointer' } as any }),
+                    activeTab === tab && {
+                      backgroundColor: theme.bgPillSelected,
+                      borderColor: theme.borderAction,
+                      borderWidth: 1,
+                    },
+                  ]}
+                  onPress={() => setActiveTab(tab)}
+                >
+                  <Text
+                    style={[
+                      styles.tabText,
+                      {
+                        color:
+                          activeTab === tab ? theme.cyan : theme.textMuted,
+                      },
+                      activeTab === tab && { fontWeight: '800' },
+                    ]}
+                  >
+                    {tab === 'all' ? 'All' : tab === 'lecture' ? 'Lectures' : 'Labs'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </View>
 
-        {/* Subjects List */}
-        {filteredSubjects.length === 0 ? (
-          <GlassCard style={styles.emptyStateCard}>
-            <Ionicons name="folder-open-outline" size={36} color={GlassColors.textMuted} />
-            <Text style={styles.emptyStateTitle}>No subjects in this category</Text>
-            <Text style={styles.emptyStateSubtitle}>
-              You can adjust tracked subjects in Settings.
-            </Text>
-          </GlassCard>
-        ) : (
-          filteredSubjects.map((subj) => {
-            const stats = getSubjectStats(store, subj.id);
-            if (!stats) return null;
-
-            return (
-              <AttendanceSubjectCard
-                key={subj.id}
-                subject={subj}
-                stats={stats}
-                onImportPress={() => setSelectedSubjectForImport(subj)}
-                onHistoryPress={() => setSelectedSubjectForHistory(subj)}
+          {/* Subjects Grid / List */}
+          {filteredSubjects.length === 0 ? (
+            <GlassCard style={styles.emptyStateCard}>
+              <Ionicons
+                name="folder-open-outline"
+                size={36}
+                color={theme.textMuted}
               />
-            );
-          })
-        )}
+              <Text style={[styles.emptyStateTitle, { color: theme.textSecondary }]}>
+                No subjects in this category
+              </Text>
+              <Text style={[styles.emptyStateSubtitle, { color: theme.textMuted }]}>
+                You can adjust tracked subjects in Settings.
+              </Text>
+            </GlassCard>
+          ) : (
+            <View style={isDesktop ? styles.subjectsGridDesktop : undefined}>
+              {filteredSubjects.map((subj) => {
+                const stats = getSubjectStats(store, subj.id);
+                if (!stats) return null;
 
-        <View style={{ height: 60 }} />
+                return (
+                  <AttendanceSubjectCard
+                    key={subj.id}
+                    subject={subj}
+                    stats={stats}
+                    style={isDesktop ? styles.subjectCardDesktop : undefined}
+                    onImportPress={() => setSelectedSubjectForImport(subj)}
+                    onHistoryPress={() => setSelectedSubjectForHistory(subj)}
+                  />
+                );
+              })}
+            </View>
+          )}
+        </View>
       </ScrollView>
 
       {/* Modals */}
@@ -338,7 +476,7 @@ export default function AttendanceDashboardScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: GlassColors.bgDark,
+    width: '100%',
   },
   loadingContainer: {
     flex: 1,
@@ -347,25 +485,29 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: GlassColors.textSecondary,
     fontSize: 14,
   },
-  header: {
+  headerOuter: {
+    width: '100%',
+    borderBottomWidth: 1,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 1080,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: GlassColors.borderMuted,
   },
   headerBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
   headerTitleBox: {
     alignItems: 'center',
@@ -373,11 +515,9 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: GlassColors.textPrimary,
   },
   headerSubtitle: {
     fontSize: 11,
-    color: GlassColors.textMuted,
     fontWeight: '600',
     marginTop: 1,
   },
@@ -388,65 +528,76 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
+    width: '100%',
   },
   scrollContent: {
     padding: 16,
+    paddingBottom: 80,
+    alignItems: 'center',
+    width: '100%',
+  },
+  scrollContentDesktop: {
+    paddingHorizontal: 28,
+    paddingTop: 24,
+  },
+  centeredWrapper: {
+    width: '100%',
+    maxWidth: 1080,
+  },
+  desktopTopGrid: {
+    flexDirection: 'row',
+    gap: 18,
+    alignItems: 'stretch',
+    marginBottom: 18,
   },
   markBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: GlassColors.cyan,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1.6,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     marginBottom: 16,
-    shadowColor: '#00E5FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.6,
-    shadowRadius: 12,
-    elevation: 8,
+  },
+  markBannerDesktop: {
+    flex: 1,
+    marginBottom: 0,
+    paddingHorizontal: 20,
   },
   markBannerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     flex: 1,
+    paddingRight: 8,
   },
   markIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(6, 10, 23, 0.15)',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },
   markBannerTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
-    color: '#060A17',
   },
   markBannerSubtitle: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#060A17',
-    opacity: 0.85,
-    marginTop: 1,
+    marginTop: 2,
   },
   markBannerArrow: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(6, 10, 23, 0.15)',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
   statsOverviewCard: {
-    padding: 16,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 229, 255, 0.3)',
-    backgroundColor: 'rgba(11, 19, 43, 0.8)',
+    padding: 18,
+    borderRadius: 20,
     marginBottom: 18,
   },
   overviewHeader: {
@@ -458,12 +609,10 @@ const styles = StyleSheet.create({
   overviewTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: GlassColors.cyan,
     letterSpacing: 0.8,
   },
   overviewCount: {
     fontSize: 12,
-    color: GlassColors.textSecondary,
     fontWeight: '700',
   },
   ringsRow: {
@@ -475,9 +624,8 @@ const styles = StyleSheet.create({
   quickMetricsStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
-    borderRadius: 10,
-    paddingVertical: 8,
+    borderRadius: 12,
+    paddingVertical: 10,
     paddingHorizontal: 8,
     marginTop: 14,
   },
@@ -488,19 +636,16 @@ const styles = StyleSheet.create({
   qmDivider: {
     width: 1,
     height: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   qmLabel: {
-    fontSize: 8,
+    fontSize: 8.5,
     fontWeight: '800',
-    color: GlassColors.textMuted,
     letterSpacing: 0.5,
     marginBottom: 2,
   },
   qmValue: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
-    color: GlassColors.textPrimary,
   },
   subjectsHeaderRow: {
     flexDirection: 'row',
@@ -508,49 +653,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
     marginTop: 4,
+    flexWrap: 'wrap',
+    gap: 10,
   },
   subjectsHeaderTitle: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: GlassColors.textMuted,
-    letterSpacing: 0.8,
+    letterSpacing: 0.9,
   },
   tabsContainer: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 8,
-    padding: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 3,
+    gap: 2,
   },
   tabBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-  },
-  tabBtnActive: {
-    backgroundColor: 'rgba(0, 229, 255, 0.2)',
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 999,
   },
   tabText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: GlassColors.textMuted,
   },
-  tabTextActive: {
-    color: GlassColors.cyanBright,
-    fontWeight: '800',
+  subjectsGridDesktop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+    alignItems: 'stretch',
+  },
+  subjectCardDesktop: {
+    width: '49%',
+    marginVertical: 0,
   },
   emptyStateCard: {
-    padding: 24,
+    padding: 28,
     alignItems: 'center',
     gap: 8,
-    borderRadius: 14,
+    borderRadius: 18,
   },
   emptyStateTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: GlassColors.textSecondary,
   },
   emptyStateSubtitle: {
     fontSize: 12,
-    color: GlassColors.textMuted,
   },
 });
