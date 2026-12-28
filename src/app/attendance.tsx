@@ -297,7 +297,7 @@ export default function AttendanceDashboardScreen() {
               </GlassCard>
             </View>
 
-            {/* Mark Today Banner */}
+            {/* Mark Today Banner inside Attendance Tracker */}
             <View style={isDesktop ? { flex: 1 } : undefined}>
               <TouchableOpacity
                 style={[
@@ -310,8 +310,8 @@ export default function AttendanceDashboardScreen() {
                   Platform.select({
                     web: {
                       cursor: 'pointer',
-                      backdropFilter: 'blur(24px)',
-                      WebkitBackdropFilter: 'blur(24px)',
+                      backdropFilter: 'blur(32px) saturate(165%)',
+                      WebkitBackdropFilter: 'blur(32px) saturate(165%)',
                       boxShadow: theme.shadowLiveCard,
                     } as any,
                   }),

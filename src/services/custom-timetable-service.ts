@@ -216,6 +216,24 @@ export async function revertSingleSlot(
 }
 
 /**
+ * Reverts custom edits for a single day (e.g. Saturday when importing a new PDF)
+ */
+export async function clearDayOverride(
+  scheduleKey: string,
+  dayNum: number
+): Promise<void> {
+  await initCustomScheduleService();
+
+  if (_overridesCache[scheduleKey] && _overridesCache[scheduleKey][dayNum]) {
+    delete _overridesCache[scheduleKey][dayNum];
+    if (Object.keys(_overridesCache[scheduleKey]).length === 0) {
+      delete _overridesCache[scheduleKey];
+    }
+    await storageSet(CUSTOM_TIMETABLE_STORAGE_KEY, JSON.stringify(_overridesCache));
+  }
+}
+
+/**
  * Reverts ALL custom edits for this schedule, restoring the default timetable
  */
 export async function revertAllCustomOverrides(scheduleKey: string): Promise<void> {

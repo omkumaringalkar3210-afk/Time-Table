@@ -16,7 +16,7 @@ export function GlassCard({
   glow = false,
   borderCyan = false,
 }: GlassCardProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   return (
     <View
@@ -32,8 +32,13 @@ export function GlassCard({
         },
         Platform.select({
           web: {
-            backdropFilter: 'blur(28px)',
-            WebkitBackdropFilter: 'blur(28px)',
+            backdropFilter: 'blur(36px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(36px) saturate(180%)',
+            backgroundImage: isDark
+              ? glow
+                ? 'linear-gradient(145deg, rgba(44, 230, 250, 0.16) 0%, rgba(4, 20, 30, 0.46) 55%, rgba(0, 0, 0, 0.62) 100%)'
+                : 'linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(0, 0, 0, 0.35) 100%)'
+              : 'linear-gradient(145deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.36) 100%)',
             boxShadow: glow ? theme.shadowLiveCard : theme.shadowCard,
             transition: 'background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease',
           } as any,

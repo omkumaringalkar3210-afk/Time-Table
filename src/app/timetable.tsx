@@ -29,6 +29,7 @@ import { useTheme } from '@/theme/theme-context';
 import { syncWidgets } from '@/widgets/widget-sync';
 import { EditSlotModal } from '@/components/EditSlotModal';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SaturdayPdfModal } from '@/components/SaturdayPdfModal';
 import {
   buildScheduleKey,
   saveSlotEdit,
@@ -40,9 +41,11 @@ import {
   isSlotModified,
 } from '@/services/custom-timetable-service';
 import {
-  getTodayPendingCount,
-  haveAllClassesEnded,
-} from '@/services/attendance-service';
+  initSaturdayPdfService,
+  getSaturdayPdfSchedule,
+  ParsedSaturdaySpecialSchedule,
+} from '@/services/saturday-pdf-service';
+import { getTodayPendingCount } from '@/services/attendance-service';
 
 const DAYS = [
   { num: 1, code: 'MON', label: 'Monday' },
@@ -72,12 +75,14 @@ export default function TimetableDashboardScreen() {
   const [editingSlotIndex, setEditingSlotIndex] = useState<number | null>(null);
   const [isAddingNewSlot, setIsAddingNewSlot] = useState(false);
   const [showUndoAllConfirm, setShowUndoAllConfirm] = useState(false);
+  const [showSaturdayPdfModal, setShowSaturdayPdfModal] = useState(false);
+  const [saturdayPdfInfo, setSaturdayPdfInfo] =
+    useState<ParsedSaturdaySpecialSchedule | null>(() => getSaturdayPdfSchedule());
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
 
   const [refreshing, setRefreshing] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [pendingAttendance, setPendingAttendance] = useState(0);
-  const [classesEnded, setClassesEnded] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -102,14 +107,6 @@ export default function TimetableDashboardScreen() {
         currentUser.username
       );
       setPendingAttendance(pending);
-
-      const ended = haveAllClassesEnded(
-        currentUser.branchId,
-        currentUser.divisionId,
-        currentUser.subdivisionId,
-        currentUser.username
-      );
-      setClassesEnded(ended);
     } catch {
       // ignore
     }
@@ -155,6 +152,9 @@ export default function TimetableDashboardScreen() {
 
   useEffect(() => {
     (async () => {
+      await initSaturdayPdfService();
+      setSaturdayPdfInfo(getSaturdayPdfSchedule());
+
       const stored = await getCurrentUser();
       if (!stored || !stored.branchId || !stored.divisionId || !stored.subdivisionId) {
         router.replace('/setup');
@@ -498,63 +498,6 @@ export default function TimetableDashboardScreen() {
 
   const renderBanners = () => (
     <>
-      {classesEnded && pendingAttendance > 0 && (
-        <Pressable
-          onPress={() => router.push('/mark-attendance' as any)}
-          style={({ pressed }) => [
-            styles.attendanceReminderCard,
-            {
-              backgroundColor: theme.bgPillAction,
-              borderColor: theme.borderAction,
-            },
-            Platform.select({
-              web: {
-                cursor: 'pointer',
-                backdropFilter: 'blur(20px)',
-                WebkitBackdropFilter: 'blur(20px)',
-              } as any,
-            }),
-            pressed && { opacity: 0.85 },
-          ]}
-        >
-          <View style={styles.reminderLeft}>
-            <View
-              style={[styles.reminderIconBox, { backgroundColor: theme.cyan }]}
-            >
-              <Ionicons
-                name="notifications"
-                size={16}
-                color={theme.textOnAccent}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.reminderTitle, { color: theme.cyan }]}>
-                CLASSES ENDED FOR TODAY
-              </Text>
-              <Text
-                style={[styles.reminderSubtitle, { color: theme.textSecondary }]}
-              >
-                {pendingAttendance} class{pendingAttendance > 1 ? 'es' : ''} waiting to be marked.
-              </Text>
-            </View>
-          </View>
-          <View
-            style={[styles.reminderActionPill, { backgroundColor: theme.cyan }]}
-          >
-            <Text
-              style={[styles.reminderActionText, { color: theme.textOnAccent }]}
-            >
-              MARK NOW
-            </Text>
-            <Ionicons
-              name="arrow-forward"
-              size={11}
-              color={theme.textOnAccent}
-            />
-          </View>
-        </Pressable>
-      )}
-
       {hasEdits && (
         <View
           style={[
@@ -689,48 +632,160 @@ export default function TimetableDashboardScreen() {
   const renderLecturesSection = () => (
     <View style={styles.lecturesSection}>
       <View style={styles.lectureHeaderRow}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={[styles.dayTitle, { color: theme.textPrimary }]}>
             {DAYS.find((d) => d.num === selectedDay)?.label.toUpperCase()} SCHEDULE
           </Text>
           <Text style={[styles.lectureCount, { color: theme.textMuted }]}>
             {selectedDay === 0
               ? 'Holiday'
+              : selectedDay === 6 && saturdayPdfInfo
+              ? `${lectures.length} ${lectures.length === 1 ? 'class' : 'classes'} • Special PDF (${saturdayPdfInfo.scheduleDate})`
               : `${lectures.length} ${lectures.length === 1 ? 'class' : 'classes'}`}
           </Text>
         </View>
 
-        {selectedDay !== 0 && (
-          <Pressable
-            onPress={() => {
-              setEditingSlotIndex(null);
-              setIsAddingNewSlot(true);
-            }}
-            hitSlop={8}
-            style={({ pressed }) => [
-              styles.headerAddBtn,
+        <View style={styles.lectureHeaderActions}>
+          {selectedDay === 6 && (
+            <Pressable
+              onPress={() => setShowSaturdayPdfModal(true)}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.headerAddBtn,
+                {
+                  backgroundColor: theme.bgPillAction,
+                  borderColor: saturdayPdfInfo ? theme.emerald : theme.borderAction,
+                },
+                Platform.select({
+                  web: {
+                    cursor: 'pointer',
+                    boxShadow: isDark
+                      ? '0 0 14px rgba(44, 230, 250, 0.18)'
+                      : '0 4px 12px rgba(22, 168, 184, 0.14)',
+                  } as any,
+                }),
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Ionicons
+                name="document-text-outline"
+                size={14}
+                color={saturdayPdfInfo ? theme.emerald : theme.cyan}
+              />
+              <Text
+                style={[
+                  styles.headerAddBtnText,
+                  { color: saturdayPdfInfo ? theme.emerald : theme.textPrimary },
+                ]}
+              >
+                {saturdayPdfInfo ? 'UPDATE SAT PDF' : 'IMPORT SAT PDF'}
+              </Text>
+            </Pressable>
+          )}
+
+          {selectedDay !== 0 && (
+            <Pressable
+              onPress={() => {
+                setEditingSlotIndex(null);
+                setIsAddingNewSlot(true);
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.headerAddBtn,
+                {
+                  backgroundColor: theme.bgPillAction,
+                  borderColor: theme.borderAction,
+                },
+                Platform.select({
+                  web: {
+                    cursor: 'pointer',
+                    boxShadow: isDark
+                      ? '0 0 14px rgba(44, 230, 250, 0.2)'
+                      : '0 4px 12px rgba(22, 168, 184, 0.14)',
+                  } as any,
+                }),
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Ionicons name="add" size={15} color={theme.cyan} />
+              <Text style={[styles.headerAddBtnText, { color: theme.textPrimary }]}>
+                ADD CLASS
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {selectedDay === 6 && (
+        <Pressable
+          onPress={() => setShowSaturdayPdfModal(true)}
+          style={({ pressed }) => [
+            styles.saturdayBannerCard,
+            {
+              backgroundColor: saturdayPdfInfo ? theme.bgLiveCard : theme.bgCard,
+              borderColor: saturdayPdfInfo ? theme.emerald : theme.cyanBorder,
+            },
+            Platform.select({
+              web: {
+                cursor: 'pointer',
+                backdropFilter: 'blur(36px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(36px) saturate(180%)',
+                boxShadow: theme.shadowCard,
+              } as any,
+            }),
+            pressed && { opacity: 0.85 },
+          ]}
+        >
+          <View style={styles.saturdayBannerLeft}>
+            <View
+              style={[
+                styles.saturdayBannerIcon,
+                {
+                  backgroundColor: saturdayPdfInfo
+                    ? theme.emeraldDim
+                    : theme.cyanDim,
+                },
+              ]}
+            >
+              <Ionicons
+                name="document-text-outline"
+                size={18}
+                color={saturdayPdfInfo ? theme.emerald : theme.cyan}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.saturdayBannerTitle, { color: theme.textPrimary }]}>
+                {saturdayPdfInfo
+                  ? `Special Schedule • ${saturdayPdfInfo.scheduleDate}`
+                  : 'Saturday Schedule Varies Weekly'}
+              </Text>
+              <Text style={[styles.saturdayBannerSub, { color: theme.textMuted }]}>
+                {saturdayPdfInfo
+                  ? `Auto-fetched from ${saturdayPdfInfo.sourceFileName} (Section ${user?.divisionId || 'M'})`
+                  : 'Upload weekly Special Schedule PDF to auto-fetch rooms & classes'}
+              </Text>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.saturdayBannerPill,
               {
                 backgroundColor: theme.bgPillAction,
-                borderColor: theme.borderAction,
+                borderColor: saturdayPdfInfo ? theme.emerald : theme.borderAction,
               },
-              Platform.select({
-                web: {
-                  cursor: 'pointer',
-                  boxShadow: isDark
-                    ? '0 0 14px rgba(44, 230, 250, 0.2)'
-                    : '0 4px 12px rgba(22, 168, 184, 0.14)',
-                } as any,
-              }),
-              pressed && { opacity: 0.78 },
             ]}
           >
-            <Ionicons name="add" size={15} color={theme.cyan} />
-            <Text style={[styles.headerAddBtnText, { color: theme.textPrimary }]}>
-              ADD CLASS
+            <Text
+              style={[
+                styles.saturdayBannerPillText,
+                { color: saturdayPdfInfo ? theme.emerald : theme.cyan },
+              ]}
+            >
+              {saturdayPdfInfo ? 'UPDATE PDF' : 'UPLOAD PDF'}
             </Text>
-          </Pressable>
-        )}
-      </View>
+          </View>
+        </Pressable>
+      )}
 
       {selectedDay === 0 ? (
         <GlassCard
@@ -960,7 +1015,7 @@ export default function TimetableDashboardScreen() {
                     )}
 
                     <Pressable
-                      onPress={() => router.push('/mark-attendance' as any)}
+                      onPress={() => setShowSaturdayPdfModal(true)}
                       style={({ pressed }) => [
                         styles.snapshotCtaBtn,
                         {
@@ -972,14 +1027,16 @@ export default function TimetableDashboardScreen() {
                       ]}
                     >
                       <Ionicons
-                        name="checkmark-done-outline"
+                        name="document-text-outline"
                         size={15}
                         color={theme.cyan}
                       />
                       <Text
                         style={[styles.snapshotCtaText, { color: theme.cyan }]}
                       >
-                        MARK TODAY'S ATTENDANCE
+                        {saturdayPdfInfo
+                          ? `SATURDAY PDF (${saturdayPdfInfo.scheduleDate})`
+                          : 'IMPORT SATURDAY PDF'}
                       </Text>
                     </Pressable>
                   </GlassCard>
@@ -1069,6 +1126,24 @@ export default function TimetableDashboardScreen() {
         iconName="arrow-undo-outline"
         onConfirm={handleUndoAllChanges}
         onCancel={() => setShowUndoAllConfirm(false)}
+      />
+
+      {/* ── SATURDAY SPECIAL SCHEDULE PDF IMPORTER ── */}
+      <SaturdayPdfModal
+        visible={showSaturdayPdfModal}
+        divisionId={user?.divisionId || 'M'}
+        onClose={() => setShowSaturdayPdfModal(false)}
+        onApplied={async (parsed: ParsedSaturdaySpecialSchedule | null, msg: string) => {
+          if (scheduleKey) {
+            const { clearDayOverride } = await import('@/services/custom-timetable-service');
+            await clearDayOverride(scheduleKey, 6);
+          }
+          setSaturdayPdfInfo(parsed);
+          setSelectedDay(6);
+          refreshSchedule(user, 6);
+          syncWidgets();
+          showToast(msg);
+        }}
       />
     </SafeAreaView>
   );
@@ -1364,6 +1439,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
+    gap: 8,
+  },
+  lectureHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
   },
   dayTitle: {
     fontSize: 14,
@@ -1469,6 +1551,51 @@ const styles = StyleSheet.create({
   },
 
   /* Banners */
+  saturdayBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 18,
+    borderWidth: 1.4,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+    gap: 10,
+    width: '100%',
+  },
+  saturdayBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+  },
+  saturdayBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saturdayBannerTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  saturdayBannerSub: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  saturdayBannerPill: {
+    borderWidth: 1.2,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  saturdayBannerPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
   attendanceReminderCard: {
     flexDirection: 'row',
     alignItems: 'center',

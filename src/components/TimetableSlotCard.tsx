@@ -98,8 +98,15 @@ export function TimetableSlotCard({
         isEnded && styles.cardEnded,
         Platform.select({
           web: {
-            backdropFilter: 'blur(26px)',
-            WebkitBackdropFilter: 'blur(26px)',
+            backdropFilter: 'blur(36px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(36px) saturate(180%)',
+            backgroundImage: isDark
+              ? isOngoing
+                ? 'linear-gradient(145deg, rgba(44, 230, 250, 0.16) 0%, rgba(4, 20, 30, 0.46) 55%, rgba(0, 0, 0, 0.65) 100%)'
+                : 'linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(0, 0, 0, 0.35) 100%)'
+              : isOngoing
+              ? 'linear-gradient(145deg, rgba(236, 254, 255, 0.92) 0%, rgba(224, 249, 248, 0.72) 100%)'
+              : 'linear-gradient(145deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.36) 100%)',
             boxShadow: isOngoing ? theme.shadowLiveCard : theme.shadowCard,
             transition: 'transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease',
           } as any,

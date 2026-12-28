@@ -147,7 +147,7 @@ export function BackgroundOrbs() {
               top: -height * 0.14,
               left: -width * 0.08,
               backgroundColor: isDark
-                ? 'rgba(20, 184, 166, 0.16)'
+                ? 'rgba(0, 210, 235, 0.075)'
                 : 'rgba(253, 219, 188, 0.55)',
             } as any,
           ]}
@@ -161,7 +161,7 @@ export function BackgroundOrbs() {
               top: height * 0.22,
               right: -width * 0.06,
               backgroundColor: isDark
-                ? 'rgba(14, 165, 233, 0.14)'
+                ? 'rgba(14, 165, 233, 0.06)'
                 : 'rgba(173, 232, 235, 0.48)',
             } as any,
           ]}
@@ -175,7 +175,7 @@ export function BackgroundOrbs() {
               bottom: -height * 0.12,
               left: width * 0.18,
               backgroundColor: isDark
-                ? 'rgba(56, 189, 248, 0.10)'
+                ? 'rgba(56, 189, 248, 0.045)'
                 : 'rgba(186, 230, 253, 0.45)',
             } as any,
           ]}
@@ -193,7 +193,7 @@ export function BackgroundOrbs() {
         initialY={-30}
         duration={7000}
         delay={0}
-        targetOpacity={isDark ? 0.18 : 0.42}
+        targetOpacity={isDark ? 0.08 : 0.42}
       />
       <FloatingOrb
         color={isDark ? '#14B8A6' : '#BDEEEB'}
@@ -202,7 +202,7 @@ export function BackgroundOrbs() {
         initialY={120}
         duration={8500}
         delay={300}
-        targetOpacity={isDark ? 0.16 : 0.38}
+        targetOpacity={isDark ? 0.07 : 0.38}
       />
       <FloatingOrb
         color={isDark ? '#0284C7' : '#BAE6FD'}
@@ -211,7 +211,7 @@ export function BackgroundOrbs() {
         initialY={height * 0.45}
         duration={6200}
         delay={600}
-        targetOpacity={isDark ? 0.14 : 0.36}
+        targetOpacity={isDark ? 0.06 : 0.36}
       />
       <FloatingOrb
         color={isDark ? '#38BDF8' : '#D1FAE5'}
@@ -220,7 +220,7 @@ export function BackgroundOrbs() {
         initialY={height * 0.68}
         duration={9000}
         delay={900}
-        targetOpacity={isDark ? 0.14 : 0.35}
+        targetOpacity={isDark ? 0.06 : 0.35}
       />
     </View>
   );

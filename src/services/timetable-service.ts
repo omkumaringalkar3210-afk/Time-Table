@@ -15,6 +15,10 @@ import {
   getCustomDaySlots,
   buildScheduleKey,
 } from '@/services/custom-timetable-service';
+import {
+  initSaturdayPdfService,
+  getSaturdayPdfDivisionSlots,
+} from '@/services/saturday-pdf-service';
 
 export interface BranchOption {
   id: string;
@@ -106,7 +110,8 @@ export const TimetableService = {
   },
 
   /**
-   * Retrieves default (official) lectures for a specific day without user overrides
+   * Retrieves default (official) lectures for a specific day without user overrides,
+   * automatically applying imported Saturday Special Schedule PDF if present for day 6.
    */
   getDefaultDayLectures(
     branchId: string,
@@ -114,6 +119,12 @@ export const TimetableService = {
     subdivisionId: string,
     dayNum: number
   ): TimetableEntry[] {
+    if (dayNum === 6) {
+      const satPdfSlots = getSaturdayPdfDivisionSlots(divisionId);
+      if (satPdfSlots && satPdfSlots.length > 0) {
+        return satPdfSlots.filter((s) => s.type !== 'break');
+      }
+    }
     const day = getDaySchedule(branchId, divisionId, subdivisionId, dayNum);
     return day?.slots.filter((s) => s.type !== 'break') || [];
   },
@@ -133,6 +144,13 @@ export const TimetableService = {
     const custom = getCustomDaySlots(scheduleKey, dayNum);
     if (custom) {
       return custom.filter((s) => s.type !== 'break');
+    }
+
+    if (dayNum === 6) {
+      const satPdfSlots = getSaturdayPdfDivisionSlots(divisionId);
+      if (satPdfSlots && satPdfSlots.length > 0) {
+        return satPdfSlots.filter((s) => s.type !== 'break');
+      }
     }
 
     const day = getDaySchedule(branchId, divisionId, subdivisionId, dayNum);
@@ -176,6 +194,7 @@ export const TimetableService = {
   },
 };
 
-// Eager initialization of custom overrides cache
+// Eager initialization of custom overrides & Saturday PDF caches
 initCustomScheduleService();
+initSaturdayPdfService();
 

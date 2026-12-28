@@ -4040,6 +4040,16 @@ const DIVISION_FACULTY: Record<string, Record<string, string>> = {
   },
 };
 
+export function getDivisionFacultyMap(divisionId: string): Record<string, string> {
+  const key = (divisionId || '').trim().toUpperCase().replace(/^SECTION\s+/i, '');
+  return DIVISION_FACULTY[key] || {};
+}
+
+export function getDivisionDefaultRoom(divisionId: string): string {
+  const key = (divisionId || '').trim().toUpperCase().replace(/^SECTION\s+/i, '');
+  return DIVISION_ROOM_MAP[key] || '';
+}
+
 // Special Schedule for Saturday (Date: 10/10/2026)
 type SaturdaySlotDef = string | { subject: string; room?: string };
 
