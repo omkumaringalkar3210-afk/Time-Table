@@ -640,8 +640,8 @@ export default function TimetableDashboardScreen() {
             {selectedDay === 0
               ? 'Holiday'
               : selectedDay === 6 && saturdayPdfInfo
-              ? `${lectures.length} ${lectures.length === 1 ? 'class' : 'classes'} • Special PDF (${saturdayPdfInfo.scheduleDate})`
-              : `${lectures.length} ${lectures.length === 1 ? 'class' : 'classes'}`}
+                ? `${lectures.length} ${lectures.length === 1 ? 'class' : 'classes'} • Special PDF (${saturdayPdfInfo.scheduleDate})`
+                : `${lectures.length} ${lectures.length === 1 ? 'class' : 'classes'}`}
           </Text>
         </View>
 
