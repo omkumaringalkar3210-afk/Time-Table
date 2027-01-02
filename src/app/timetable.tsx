@@ -30,6 +30,7 @@ import { syncWidgets } from '@/widgets/widget-sync';
 import { EditSlotModal } from '@/components/EditSlotModal';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SaturdayPdfModal } from '@/components/SaturdayPdfModal';
+import { FullTimetablePdfModal } from '@/components/FullTimetablePdfModal';
 import {
   buildScheduleKey,
   saveSlotEdit,
@@ -43,8 +44,14 @@ import {
 import {
   initSaturdayPdfService,
   getSaturdayPdfSchedule,
+  clearSaturdayPdfSchedule,
   ParsedSaturdaySpecialSchedule,
 } from '@/services/saturday-pdf-service';
+import {
+  initFullTimetablePdfService,
+  getFullTimetablePdf,
+  StoredFullTimetablePdf,
+} from '@/services/full-timetable-pdf-service';
 import { getTodayPendingCount } from '@/services/attendance-service';
 
 const DAYS = [
@@ -76,8 +83,10 @@ export default function TimetableDashboardScreen() {
   const [isAddingNewSlot, setIsAddingNewSlot] = useState(false);
   const [showUndoAllConfirm, setShowUndoAllConfirm] = useState(false);
   const [showSaturdayPdfModal, setShowSaturdayPdfModal] = useState(false);
+  const [showFullPdfModal, setShowFullPdfModal] = useState(false);
   const [saturdayPdfInfo, setSaturdayPdfInfo] =
     useState<ParsedSaturdaySpecialSchedule | null>(() => getSaturdayPdfSchedule());
+  const [fullPdfInfo, setFullPdfInfo] = useState<StoredFullTimetablePdf | null>(null);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -134,11 +143,13 @@ export default function TimetableDashboardScreen() {
       currentUser.branchId,
       currentUser.divisionId,
       currentUser.subdivisionId,
-      currentDay
+      currentDay,
+      currentUser.username
     );
     setLectures(activeSlots);
     setDefaultLectures(baseSlots);
     setHasEdits(hasCustomOverrides(key));
+    setFullPdfInfo(getFullTimetablePdf(key));
     checkAttendance(currentUser);
   };
 
@@ -152,7 +163,10 @@ export default function TimetableDashboardScreen() {
 
   useEffect(() => {
     (async () => {
-      await initSaturdayPdfService();
+      await Promise.all([
+        initSaturdayPdfService(),
+        initFullTimetablePdfService(),
+      ]);
       setSaturdayPdfInfo(getSaturdayPdfSchedule());
 
       const stored = await getCurrentUser();
@@ -160,6 +174,13 @@ export default function TimetableDashboardScreen() {
         router.replace('/setup');
         return;
       }
+      const key = buildScheduleKey(
+        stored.username,
+        stored.branchId,
+        stored.divisionId,
+        stored.subdivisionId
+      );
+      setFullPdfInfo(getFullTimetablePdf(key));
       setUser(stored);
       refreshSchedule(stored, selectedDay);
       syncWidgets();
@@ -498,6 +519,52 @@ export default function TimetableDashboardScreen() {
 
   const renderBanners = () => (
     <>
+      {Boolean(fullPdfInfo) && (
+        <View
+          style={[
+            styles.customBanner,
+            {
+              backgroundColor: theme.cyanDim,
+              borderColor: theme.cyanBorder,
+            },
+          ]}
+        >
+          <View style={styles.customBannerLeft}>
+            <View style={[styles.customDot, { backgroundColor: theme.cyan }]} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.customBannerTitle, { color: theme.cyan }]}>
+                IMPORTED PDF TIMETABLE
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.customBannerSub, { color: theme.textSecondary }]}
+              >
+                {fullPdfInfo?.sourceFileName} • {fullPdfInfo?.selectedPageLabel}
+              </Text>
+            </View>
+          </View>
+
+          <Pressable
+            onPress={() => setShowFullPdfModal(true)}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.undoAllBtn,
+              {
+                backgroundColor: theme.bgPillAction,
+                borderColor: theme.borderAction,
+              },
+              Platform.select({ web: { cursor: 'pointer' } as any }),
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Ionicons name="document-text-outline" size={13} color={theme.cyan} />
+            <Text style={[styles.undoAllBtnText, { color: theme.cyan }]}>
+              MANAGE
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
       {hasEdits && (
         <View
           style={[
@@ -646,6 +713,41 @@ export default function TimetableDashboardScreen() {
         </View>
 
         <View style={styles.lectureHeaderActions}>
+          <Pressable
+            onPress={() => setShowFullPdfModal(true)}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.headerAddBtn,
+              {
+                backgroundColor: theme.bgPillAction,
+                borderColor: fullPdfInfo ? theme.emerald : theme.borderAction,
+              },
+              Platform.select({
+                web: {
+                  cursor: 'pointer',
+                  boxShadow: isDark
+                    ? '0 0 14px rgba(44, 230, 250, 0.18)'
+                    : '0 4px 12px rgba(22, 168, 184, 0.14)',
+                } as any,
+              }),
+              pressed && { opacity: 0.78 },
+            ]}
+          >
+            <Ionicons
+              name="document-attach-outline"
+              size={14}
+              color={fullPdfInfo ? theme.emerald : theme.cyan}
+            />
+            <Text
+              style={[
+                styles.headerAddBtnText,
+                { color: fullPdfInfo ? theme.emerald : theme.textPrimary },
+              ]}
+            >
+              {fullPdfInfo ? 'FULL PDF' : 'IMPORT PDF'}
+            </Text>
+          </Pressable>
+
           {selectedDay === 6 && (
             <Pressable
               onPress={() => setShowSaturdayPdfModal(true)}
@@ -1014,31 +1116,69 @@ export default function TimetableDashboardScreen() {
                       </Text>
                     )}
 
-                    <Pressable
-                      onPress={() => setShowSaturdayPdfModal(true)}
-                      style={({ pressed }) => [
-                        styles.snapshotCtaBtn,
-                        {
-                          backgroundColor: theme.bgPillAction,
-                          borderColor: theme.borderAction,
-                        },
-                        Platform.select({ web: { cursor: 'pointer' } as any }),
-                        pressed && { opacity: 0.78 },
-                      ]}
-                    >
-                      <Ionicons
-                        name="document-text-outline"
-                        size={15}
-                        color={theme.cyan}
-                      />
-                      <Text
-                        style={[styles.snapshotCtaText, { color: theme.cyan }]}
+                    <View style={styles.snapshotCtaStack}>
+                      <Pressable
+                        onPress={() => setShowFullPdfModal(true)}
+                        style={({ pressed }) => [
+                          styles.snapshotCtaBtn,
+                          {
+                            backgroundColor: theme.bgPillAction,
+                            borderColor: fullPdfInfo ? theme.emerald : theme.borderAction,
+                          },
+                          Platform.select({ web: { cursor: 'pointer' } as any }),
+                          pressed && { opacity: 0.78 },
+                        ]}
                       >
-                        {saturdayPdfInfo
-                          ? `SATURDAY PDF (${saturdayPdfInfo.scheduleDate})`
-                          : 'IMPORT SATURDAY PDF'}
-                      </Text>
-                    </Pressable>
+                        <Ionicons
+                          name="calendar-outline"
+                          size={15}
+                          color={fullPdfInfo ? theme.emerald : theme.cyan}
+                        />
+                        <Text
+                          style={[
+                            styles.snapshotCtaText,
+                            { color: fullPdfInfo ? theme.emerald : theme.cyan },
+                          ]}
+                        >
+                          {fullPdfInfo
+                            ? 'UPDATE FULL TIMETABLE PDF'
+                            : 'IMPORT FULL TIMETABLE PDF'}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={() => setShowSaturdayPdfModal(true)}
+                        style={({ pressed }) => [
+                          styles.snapshotCtaBtn,
+                          {
+                            backgroundColor: theme.bgGlass,
+                            borderColor: saturdayPdfInfo ? theme.emerald : theme.borderMuted,
+                          },
+                          Platform.select({ web: { cursor: 'pointer' } as any }),
+                          pressed && { opacity: 0.78 },
+                        ]}
+                      >
+                        <Ionicons
+                          name="document-text-outline"
+                          size={15}
+                          color={saturdayPdfInfo ? theme.emerald : theme.textSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.snapshotCtaText,
+                            {
+                              color: saturdayPdfInfo
+                                ? theme.emerald
+                                : theme.textSecondary,
+                            },
+                          ]}
+                        >
+                          {saturdayPdfInfo
+                            ? `SATURDAY PDF (${saturdayPdfInfo.scheduleDate})`
+                            : 'IMPORT SATURDAY PDF'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   </GlassCard>
                 </View>
 
@@ -1145,6 +1285,28 @@ export default function TimetableDashboardScreen() {
           showToast(msg);
         }}
       />
+
+      {/* ── FULL WEEKLY TIMETABLE PDF IMPORTER ── */}
+      <FullTimetablePdfModal
+        visible={showFullPdfModal}
+        scheduleKey={scheduleKey}
+        divisionId={user?.divisionId || 'M'}
+        batchId={user?.subdivisionId || 'M1'}
+        onClose={() => setShowFullPdfModal(false)}
+        onApplied={async (stored: StoredFullTimetablePdf | null, msg: string) => {
+          if (scheduleKey) {
+            await revertAllCustomOverrides(scheduleKey);
+          }
+          if (stored && stored.days[6] && stored.days[6].length > 0 && saturdayPdfInfo) {
+            await clearSaturdayPdfSchedule();
+            setSaturdayPdfInfo(null);
+          }
+          setFullPdfInfo(stored);
+          refreshSchedule(user, selectedDay);
+          syncWidgets();
+          showToast(msg);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -1230,8 +1392,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 19,
   },
-  snapshotCtaBtn: {
+  snapshotCtaStack: {
     marginTop: 14,
+    gap: 8,
+  },
+  snapshotCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

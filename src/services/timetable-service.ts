@@ -19,6 +19,11 @@ import {
   initSaturdayPdfService,
   getSaturdayPdfDivisionSlots,
 } from '@/services/saturday-pdf-service';
+import {
+  initFullTimetablePdfService,
+  getFullTimetablePdf,
+  getFullTimetablePdfDaySlots,
+} from '@/services/full-timetable-pdf-service';
 
 export interface BranchOption {
   id: string;
@@ -110,14 +115,15 @@ export const TimetableService = {
   },
 
   /**
-   * Retrieves default (official) lectures for a specific day without user overrides,
+   * Retrieves default (official or imported full-PDF) lectures for a specific day without single-slot user overrides,
    * automatically applying imported Saturday Special Schedule PDF if present for day 6.
    */
   getDefaultDayLectures(
     branchId: string,
     divisionId: string,
     subdivisionId: string,
-    dayNum: number
+    dayNum: number,
+    username?: string
   ): TimetableEntry[] {
     if (dayNum === 6) {
       const satPdfSlots = getSaturdayPdfDivisionSlots(divisionId);
@@ -125,12 +131,18 @@ export const TimetableService = {
         return satPdfSlots.filter((s) => s.type !== 'break');
       }
     }
+    const scheduleKey = buildScheduleKey(username, branchId, divisionId, subdivisionId);
+    if (getFullTimetablePdf(scheduleKey)) {
+      const fullSlots = getFullTimetablePdfDaySlots(scheduleKey, dayNum);
+      return (fullSlots || []).filter((s) => s.type !== 'break');
+    }
+
     const day = getDaySchedule(branchId, divisionId, subdivisionId, dayNum);
     return day?.slots.filter((s) => s.type !== 'break') || [];
   },
 
   /**
-   * Retrieves lectures for a specific day (1=Monday ... 6=Saturday), incorporating user edits if any
+   * Retrieves lectures for a specific day (1=Monday ... 6=Saturday), incorporating user edits & PDF imports if any
    */
   getDayLectures(
     branchId: string,
@@ -151,6 +163,11 @@ export const TimetableService = {
       if (satPdfSlots && satPdfSlots.length > 0) {
         return satPdfSlots.filter((s) => s.type !== 'break');
       }
+    }
+
+    if (getFullTimetablePdf(scheduleKey)) {
+      const fullSlots = getFullTimetablePdfDaySlots(scheduleKey, dayNum);
+      return (fullSlots || []).filter((s) => s.type !== 'break');
     }
 
     const day = getDaySchedule(branchId, divisionId, subdivisionId, dayNum);
@@ -194,7 +211,8 @@ export const TimetableService = {
   },
 };
 
-// Eager initialization of custom overrides & Saturday PDF caches
+// Eager initialization of custom overrides & PDF timetable caches
 initCustomScheduleService();
 initSaturdayPdfService();
+initFullTimetablePdfService();
 
