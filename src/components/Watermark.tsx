@@ -16,6 +16,7 @@ import {
 import NetInfo from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme/theme-context';
 
 const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/KGlte8ZxZ64JLy6yF2fmXN';
@@ -29,6 +30,7 @@ if (
 
 export function Watermark() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { theme, isDark } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -213,6 +215,26 @@ export function Watermark() {
             </TouchableOpacity>
 
             <TouchableOpacity
+              style={[
+                styles.supportPayBtn,
+                {
+                  backgroundColor: theme.bgPillAction,
+                  borderColor: theme.borderAction,
+                },
+              ]}
+              onPress={() => {
+                setShowModal(false);
+                router.push('/payment' as any);
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="wallet-outline" size={19} color={theme.cyan} />
+              <Text style={[styles.supportPayBtnText, { color: theme.textPrimary }]}>
+                Pay / Support (YOUPI PG)
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
               style={styles.cancelBtn}
               onPress={() => setShowModal(false)}
               activeOpacity={0.7}
@@ -326,6 +348,27 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     letterSpacing: 0.5,
+  },
+  supportPayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    width: '100%',
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1.3,
+    marginBottom: 10,
+    ...Platform.select({
+      web: {
+        cursor: 'pointer',
+      } as any,
+    }),
+  },
+  supportPayBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   cancelBtn: {
     paddingVertical: 10,

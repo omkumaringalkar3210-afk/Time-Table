@@ -71,6 +71,7 @@ function RootNavigator() {
         <Stack.Screen name="attendance" options={{ animation: 'fade' }} />
         <Stack.Screen name="attendance-setup" options={{ animation: 'fade' }} />
         <Stack.Screen name="mark-attendance" options={{ animation: 'fade' }} />
+        <Stack.Screen name="payment" options={{ animation: 'fade' }} />
       </Stack>
       <Watermark />
     </SafeAreaProvider>

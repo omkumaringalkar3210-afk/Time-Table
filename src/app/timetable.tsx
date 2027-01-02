@@ -327,6 +327,34 @@ export default function TimetableDashboardScreen() {
         </Pressable>
 
         <Pressable
+          onPress={() => router.push('/payment' as any)}
+          hitSlop={6}
+          accessibilityLabel="Open YOUPI PG Payments"
+          style={({ pressed }) => [
+            styles.pillActionBtn,
+            {
+              backgroundColor: theme.bgPillAction,
+              borderColor: theme.borderAction,
+              paddingHorizontal: isDesktop ? 13 : 10,
+            },
+            Platform.select({
+              web: {
+                cursor: 'pointer',
+                boxShadow: isDark
+                  ? '0 0 16px rgba(44, 230, 250, 0.22)'
+                  : '0 4px 12px rgba(22, 168, 184, 0.14)',
+              } as any,
+            }),
+            pressed && { opacity: 0.78 },
+          ]}
+        >
+          <Ionicons name="wallet-outline" size={14} color={theme.cyan} />
+          <Text style={[styles.pillActionText, { color: theme.textPrimary }]}>
+            PAY
+          </Text>
+        </Pressable>
+
+        <Pressable
           onPress={handleLogout}
           hitSlop={6}
           accessibilityLabel="Log out"
@@ -1440,6 +1468,8 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
     gap: 8,
   },
   pillActionBtn: {
